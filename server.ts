@@ -998,9 +998,10 @@ app.post('/api/sheets/import-live', (req: Request, res: Response) => {
       `INSERT OR IGNORE INTO terminals (id, port_id, code, name, operator, specialty, berths, max_draft_m, notes, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    const findClsByName = db.prepare(
-      'SELECT id FROM cls_clients WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?)'
+    const findClsByNameOrId = db.prepare(
+      'SELECT id FROM cls_clients WHERE LOWER(name) = LOWER(?) OR id = ?'
     );
+    const findClsByCode = db.prepare('SELECT id FROM cls_clients WHERE LOWER(code) = LOWER(?)');
     const insertCls = db.prepare(
       `INSERT OR IGNORE INTO cls_clients (id, code, name, category, contact_email, billing_currency, is_direct, notes, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`
@@ -1034,17 +1035,36 @@ app.post('/api/sheets/import-live', (req: Request, res: Response) => {
         }
         if (targets.has('agency')) {
           db.prepare(
-            "DELETE FROM tariffs WHERE tariff_category = 'cls' AND cls_client_id = 'cls-direct' AND LOWER(chapter) LIKE '%agenc%'"
+            `DELETE FROM tariffs
+             WHERE tariff_category = 'cls' AND cls_client_id = 'cls-direct'
+               AND (
+                 LOWER(cargo_service) LIKE '%agenc%'
+                 OR LOWER(chapter) LIKE '%agenc%'
+                 OR LOWER(chapter) IN ('agency fee', 'husbandry fee', 'crew change fee')
+               )
+               AND LOWER(cargo_service) NOT LIKE '%crew change service%'
+               AND LOWER(cargo_service) NOT LIKE '%husbandry service%'`
           ).run();
         }
         if (targets.has('husbandry')) {
           db.prepare(
-            "DELETE FROM tariffs WHERE tariff_category = 'cls' AND cls_client_id = 'cls-direct' AND LOWER(chapter) LIKE '%husband%'"
+            `DELETE FROM tariffs
+             WHERE tariff_category = 'cls' AND cls_client_id = 'cls-direct'
+               AND (
+                 LOWER(cargo_service) LIKE '%husband%'
+                 OR LOWER(cargo_service) LIKE '%hsuband%'
+                 OR (LOWER(chapter) LIKE '%husband%' AND LOWER(cargo_service) NOT LIKE '%agenc%')
+               )`
           ).run();
         }
         if (targets.has('crew_change')) {
           db.prepare(
-            "DELETE FROM tariffs WHERE tariff_category = 'cls' AND cls_client_id = 'cls-direct' AND LOWER(chapter) LIKE '%crew%'"
+            `DELETE FROM tariffs
+             WHERE tariff_category = 'cls' AND cls_client_id = 'cls-direct'
+               AND (
+                 LOWER(cargo_service) LIKE '%crew%'
+                 OR (LOWER(chapter) LIKE '%crew%' AND LOWER(cargo_service) NOT LIKE '%agenc%')
+               )`
           ).run();
         }
         if (targets.has('cls_tariffs')) {
@@ -1227,26 +1247,39 @@ app.post('/api/sheets/import-live', (req: Request, res: Response) => {
           } else {
             // Service or CLS tariff
             let clsClientId = 'cls-direct';
-            const rawClsName = String(row.clsName ?? '').trim();
-            if (target === 'cls_tariffs' && rawClsName && !rawClsName.toLowerCase().includes('direct')) {
-              const existingCls = findClsByName.get(rawClsName, rawClsName) as { id: string } | undefined;
-              if (existingCls) {
-                clsClientId = existingCls.id;
-              } else {
-                const clsCode = rawClsName.replace(/[^A-Za-z0-9]/g, '').slice(0, 10).toUpperCase() || 'CLS';
-                clsClientId = slugifyId('cls', rawClsName);
-                const info = insertCls.run(
-                  clsClientId,
-                  clsCode,
-                  rawClsName,
-                  'Cliente CLS (Google Sheets)',
-                  '',
-                  currency,
-                  `Importado desde pestaña ${tabTitle}`,
-                  now
-                );
-                if (info.changes > 0) counts.clsClientsCreated++;
+            const rawClsName = String(row.clsName ?? row.clsClientName ?? '').trim();
+            const resolveOrCreateClsClientSql = (clientName: string): string => {
+              const targetId = slugifyId('cls', clientName);
+              const existingCls = findClsByNameOrId.get(clientName, targetId) as { id: string } | undefined;
+              if (existingCls) return existingCls.id;
+              const baseCode =
+                clientName
+                  .normalize('NFD')
+                  .replace(/[\u0300-\u036f]/g, '')
+                  .replace(/[^A-Za-z0-9]/g, '')
+                  .slice(0, 10)
+                  .toUpperCase() || 'CLS';
+              let clsCode = baseCode;
+              let suffix = 2;
+              while (findClsByCode.get(clsCode)) {
+                clsCode = `${baseCode.slice(0, 8)}${suffix}`;
+                suffix++;
               }
+              const info = insertCls.run(
+                targetId,
+                clsCode,
+                clientName,
+                'Cliente CLS (Google Sheets)',
+                '',
+                currency,
+                `Importado desde pestaña ${tabTitle}`,
+                now
+              );
+              if (info.changes > 0) counts.clsClientsCreated++;
+              return targetId;
+            };
+            if (target === 'cls_tariffs' && rawClsName && !rawClsName.toLowerCase().includes('direct')) {
+              clsClientId = resolveOrCreateClsClientSql(rawClsName);
             } else if (target === 'cls_tariffs' && !rawClsName) {
               // If tab title itself is a CLS client name (not generic "Tarifas CLS"), create CLS client from tab title
               const normTitle = tabTitle.toLowerCase();
@@ -1256,24 +1289,7 @@ app.post('/api/sheets/import-live', (req: Request, res: Response) => {
                 !normTitle.includes('hoja') &&
                 !normTitle.includes('sheet')
               ) {
-                const existingCls = findClsByName.get(tabTitle, tabTitle) as { id: string } | undefined;
-                if (existingCls) {
-                  clsClientId = existingCls.id;
-                } else {
-                  const clsCode = tabTitle.replace(/[^A-Za-z0-9]/g, '').slice(0, 10).toUpperCase() || 'CLS';
-                  clsClientId = slugifyId('cls', tabTitle);
-                  const info = insertCls.run(
-                    clsClientId,
-                    clsCode,
-                    tabTitle,
-                    'Cliente CLS (Google Sheets)',
-                    '',
-                    currency,
-                    `Importado desde pestaña ${tabTitle}`,
-                    now
-                  );
-                  if (info.changes > 0) counts.clsClientsCreated++;
-                }
+                clsClientId = resolveOrCreateClsClientSql(tabTitle);
               }
             }
 
@@ -1328,6 +1344,19 @@ app.post('/api/sheets/import-live', (req: Request, res: Response) => {
             );
           }
         }
+      }
+
+      if (
+        replaceExisting &&
+        tabsInput.some((t: { target?: string }) => String(t.target ?? '') === 'cls_tariffs')
+      ) {
+        db.prepare(
+          `DELETE FROM cls_clients
+           WHERE is_direct = 0
+             AND id != 'cls-direct'
+             AND id NOT IN (SELECT DISTINCT cls_client_id FROM tariffs WHERE cls_client_id IS NOT NULL)
+             AND id NOT IN (SELECT DISTINCT cls_client_id FROM agreements WHERE cls_client_id IS NOT NULL)`
+        ).run();
       }
 
       if (spreadsheetUrl) {

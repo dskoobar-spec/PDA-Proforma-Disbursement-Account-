@@ -1878,3 +1878,88 @@ test('Cloud RBAC access link helpers enforce safe email IDs, URL sanitization, a
   assert.ok(mailto.startsWith('mailto:ana.ahuet@iss-shipping.com?subject='));
 });
 
+test('CLS multi-client parsing preserves distinct clsName clients without cross-client chapter leakage and skips blank template rows', async () => {
+  const { parseTabRows } = await import('./googleSheetsClient.ts');
+  const { buildTipoDirectoryGroups } = await import('./serviceDirectory.ts');
+
+  const clsSheetRows = [
+    ['PUERTO', 'TERMINAL', 'CLS', 'CONCEPTO PRINCIPAL', 'Code', 'Optic', 'RUBRO / RANGO / CONDICION', 'TARIFA USD'],
+    ['Todos', 'Todas', 'Cassiopeia', 'Agenciamiento', '4001001', 'Agency Fee', 'Tarifa fija', '1300'],
+    ['Todos', 'Todas', 'Cassiopeia', 'OKTB', '1010012', 'Issue _ OKTB', 'Tarifa fija', '50'],
+    ['Todos', 'Todas', 'scorpio management', 'Transporte', '1010002', 'Crew Shore Transportation', 'Tarifa fija', '120'],
+    ['Todos', 'Todas', 'OSM Thome Ship Management', '', '4001012', 'Husbandry Agency Fee', 'Tarifa fija', '650'],
+    ['Todos', 'Todas', 'OSM Thome Ship Management', '', '4001007', 'Crew Change Handling Agency Fee', 'Tarifa fija', '160'],
+    // Trailing blank template rows with only Todas / generic dropdown should be skipped
+    ['Todos', 'Todas', '', '', '', '', 'Tarifa fija', ''],
+    ['Todos', 'Todas', '', '', '', '', '', ''],
+  ];
+
+  const parsedCls = parseTabRows('CLS', clsSheetRows, 'cls_tariffs');
+  assert.equal(parsedCls.parsedRows.length, 5);
+  assert.deepEqual(
+    parsedCls.parsedRows.map((r) => r.clsName),
+    [
+      'Cassiopeia',
+      'Cassiopeia',
+      'scorpio management',
+      'OSM Thome Ship Management',
+      'OSM Thome Ship Management',
+    ]
+  );
+  // OSM Thome Ship Management must NOT inherit "Transporte" from scorpio management
+  assert.equal(parsedCls.parsedRows[3].chapter, 'Agenciamiento');
+  assert.equal(parsedCls.parsedRows[3].conceptEs, 'Husbandry Agency Fee');
+  assert.equal(parsedCls.parsedRows[4].chapter, 'Agenciamiento');
+  assert.equal(parsedCls.parsedRows[4].conceptEs, 'Crew Change Handling Agency Fee');
+
+  // Crew Change sheet with Tipo column + trailing template rows containing only "Tarifa Fija"
+  const crewRowsWithTrailingTemplates = [
+    ['TIPO', 'Code', 'Optic', 'Descripcion', 'RUBRO', 'TARIFA USD', 'UNIDAD'],
+    ['Transporte Local', '1010002', 'Crew Shore Transportation', 'Traslado local', 'Tariff x c/destino', '100', 'Por tripulante'],
+    ['Transporte Foraneo', '1010002', 'Crew Shore Transportation', 'Traslado foráneo', 'Tariff x c/destino', '120', 'Por tripulante'],
+    ['Issue _ OKTB', '1010012', 'Issue _ OKTB', 'Emisión OKTB', 'Tariff x c/documento', '130', 'Por tripulante'],
+    ['', '', '', '', 'Tarifa Fija', '', 'Por servicio'],
+    ['', '', '', '', 'Tariff x Servicio', '', 'Por servicio'],
+  ];
+
+  const parsedCrew = parseTabRows('Crew Change', crewRowsWithTrailingTemplates, 'crew_change');
+  assert.equal(parsedCrew.parsedRows.length, 3);
+  const groups = buildTipoDirectoryGroups(
+    parsedCrew.parsedRows.map((r, i) => ({
+      id: `t-${i}`,
+      portId: null,
+      portName: null,
+      terminalId: null,
+      terminalName: null,
+      subterminalId: null,
+      subterminalName: null,
+      clsClientId: 'cls-direct',
+      clsClientName: 'Directo',
+      tariffCategory: 'cls',
+      chapter: r.chapter,
+      code: r.code,
+      optic: r.optic,
+      description: r.description,
+      conceptEs: r.conceptEs,
+      conceptEn: r.conceptEn,
+      cargoService: 'Crew Change Services',
+      unitBase: r.unitBase,
+      formulaExpr: r.formulaExpr,
+      conditionNote: r.conditionNote,
+      currency: r.currency,
+      rateAmount: r.rateAmount,
+      effectiveDate: '2026-01-01',
+      validUntil: null,
+      operatorRef: r.operatorRef,
+      isPublic: true,
+      updatedAt: '2026-01-01',
+    }))
+  );
+  assert.equal(groups.length, 3);
+  assert.deepEqual(
+    groups.map((g) => g.title),
+    ['Transporte Local', 'Transporte Foraneo', 'Issue _ OKTB']
+  );
+});
+
+

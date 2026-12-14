@@ -1,4 +1,5 @@
 import seedCsvRaw from '../../server/seed/tarifario_base.csv?raw';
+import { classifyServiceKind } from './serviceDirectory';
 import {
   inferFormulaFromUnit,
   parseTariffCsv,
@@ -855,7 +856,7 @@ export const staticStore = {
             !(
               t.tariffCategory === 'cls' &&
               t.clsClientId === 'cls-direct' &&
-              t.chapter.toLowerCase().includes('agenc')
+              classifyServiceKind(t) === 'agency'
             )
         );
       }
@@ -865,7 +866,7 @@ export const staticStore = {
             !(
               t.tariffCategory === 'cls' &&
               t.clsClientId === 'cls-direct' &&
-              t.chapter.toLowerCase().includes('husband')
+              classifyServiceKind(t) === 'husbandry'
             )
         );
       }
@@ -875,7 +876,7 @@ export const staticStore = {
             !(
               t.tariffCategory === 'cls' &&
               t.clsClientId === 'cls-direct' &&
-              t.chapter.toLowerCase().includes('crew')
+              classifyServiceKind(t) === 'crew_change'
             )
         );
       }
@@ -1020,7 +1021,13 @@ export const staticStore = {
               counts.terminalsCreated++;
             }
           }
-          const chapter = String(row.chapter ?? 'Tarifas Portuarias').trim() || 'Tarifas Portuarias';
+          const rawChapterStr = String(row.chapter ?? '').trim();
+          const isGenericSheetName =
+            !rawChapterStr ||
+            /^base[_\s-]*tarifas$/i.test(rawChapterStr) ||
+            /^hoja\s*\d+$/i.test(rawChapterStr) ||
+            /^sheet\s*\d+$/i.test(rawChapterStr);
+          const chapter = isGenericSheetName ? 'Pilotaje / Factor UAB' : rawChapterStr;
           const defaultOptic = resolveDefaultOpticMeta(chapter);
           db.tariffs.push({
             id: makeId('tar_gs'),
@@ -1053,52 +1060,88 @@ export const staticStore = {
 
         // Agency, Husbandry, Crew Change, or CLS Tariffs
         let clsClientId = 'cls-direct';
-        if (target === 'cls_tariffs') {
-          const clientName = String(row.clsClientName ?? tabTitle).trim() || tabTitle;
-          const clientCode =
+        const rawClsName = String(row.clsName ?? row.clsClientName ?? '').trim();
+        const resolveOrCreateClsClient = (clientName: string): string => {
+          const targetId = slugifyId('cls', clientName);
+          const existingCls = db.clsClients.find(
+            (c) => c.name.toLowerCase() === clientName.toLowerCase() || c.id === targetId
+          );
+          if (existingCls) {
+            return existingCls.id;
+          }
+          const baseCode =
             clientName
               .normalize('NFD')
               .replace(/[\u0300-\u036f]/g, '')
               .replace(/[^A-Za-z0-9]/g, '')
-              .slice(0, 12)
+              .slice(0, 10)
               .toUpperCase() || 'CLS';
-          const existingCls = db.clsClients.find(
-            (c) =>
-              c.name.toLowerCase() === clientName.toLowerCase() ||
-              c.code.toLowerCase() === clientCode.toLowerCase()
-          );
-          if (existingCls) {
-            clsClientId = existingCls.id;
-          } else {
-            clsClientId = slugifyId('cls', clientName);
-            db.clsClients.push({
-              id: clsClientId,
-              code: clientCode,
-              name: clientName,
-              category: 'Naviera / CLS',
-              contactEmail: '',
-              billingCurrency: currency,
-              isDirect: false,
-              notes: `Importado desde Google Sheet (${tabTitle})`,
-              updatedAt: now,
-            });
-            counts.clsClientsCreated++;
+          let clientCode = baseCode;
+          let suffix = 2;
+          while (db.clsClients.some((c) => c.code.toLowerCase() === clientCode.toLowerCase())) {
+            clientCode = `${baseCode.slice(0, 8)}${suffix}`;
+            suffix++;
+          }
+          db.clsClients.push({
+            id: targetId,
+            code: clientCode,
+            name: clientName,
+            category: 'Cliente CLS (Google Sheets)',
+            contactEmail: '',
+            billingCurrency: currency,
+            isDirect: false,
+            notes: `Importado desde pestaña ${tabTitle}`,
+            updatedAt: now,
+          });
+          counts.clsClientsCreated++;
+          return targetId;
+        };
+
+        if (target === 'cls_tariffs' && rawClsName && !rawClsName.toLowerCase().includes('direct')) {
+          clsClientId = resolveOrCreateClsClient(rawClsName);
+        } else if (target === 'cls_tariffs' && !rawClsName) {
+          const normTitle = tabTitle.toLowerCase();
+          if (
+            !normTitle.includes('tarif') &&
+            !normTitle.includes('cls') &&
+            !normTitle.includes('hoja') &&
+            !normTitle.includes('sheet')
+          ) {
+            clsClientId = resolveOrCreateClsClient(tabTitle);
           }
         }
 
-        const cargoService =
-          target === 'husbandry'
-            ? 'Husbandry Services'
-            : target === 'crew_change'
-              ? 'Crew Change Services'
-              : 'Agenciamiento (Agency Fee)';
-        const defaultChapter =
-          target === 'husbandry'
-            ? 'Husbandry Services'
-            : target === 'crew_change'
-              ? 'Crew Change Services'
-              : 'Agenciamiento';
-        const chapter = String(row.chapter ?? defaultChapter).trim() || defaultChapter;
+        let chapter = String(row.chapter ?? '').trim();
+        let cargoService = 'Agenciamiento (Agency Fee)';
+        if (target === 'agency') {
+          chapter = chapter || 'Agenciamiento';
+          cargoService = 'Agenciamiento (Agency Fee)';
+          counts.agency++;
+        } else if (target === 'husbandry') {
+          chapter = chapter || 'Husbandry Services';
+          cargoService = 'Husbandry Services';
+          counts.husbandry++;
+        } else if (target === 'crew_change') {
+          chapter = chapter || 'Crew Change Services';
+          cargoService = 'Crew Change Services';
+          counts.crewChange++;
+        } else {
+          chapter = chapter || 'Agenciamiento';
+          const hay = `${chapter} ${conceptEs} ${unitBase}`.toLowerCase();
+          if (hay.includes('crew') || hay.includes('tripul') || hay.includes('oktb')) {
+            cargoService = 'Crew Change Services';
+          } else if (
+            hay.includes('husband') ||
+            hay.includes('hsuband') ||
+            hay.includes('ctm') ||
+            hay.includes('spares')
+          ) {
+            cargoService = 'Husbandry Services';
+          } else {
+            cargoService = 'Agenciamiento (Agency Fee)';
+          }
+          counts.clsTariffs++;
+        }
 
         db.tariffs.push({
           id: makeId('tar_gs'),
@@ -1109,7 +1152,7 @@ export const staticStore = {
           tariffCategory: 'cls',
           chapter,
           code,
-          optic: optic || conceptEs,
+          optic,
           description,
           conceptEs,
           conceptEn,
@@ -1125,12 +1168,23 @@ export const staticStore = {
           isPublic: true,
           updatedAt: now,
         });
-
-        if (target === 'agency') counts.agency++;
-        else if (target === 'husbandry') counts.husbandry++;
-        else if (target === 'crew_change') counts.crewChange++;
-        else if (target === 'cls_tariffs') counts.clsTariffs++;
       }
+    }
+
+    if (
+      payload.replaceExisting &&
+      payload.tabs.some((t) => String(t.target ?? '') === 'cls_tariffs')
+    ) {
+      const usedClsIds = new Set<string>();
+      for (const t of db.tariffs) {
+        if (t.clsClientId) usedClsIds.add(t.clsClientId);
+      }
+      for (const a of db.agreements) {
+        if (a.clsClientId) usedClsIds.add(a.clsClientId);
+      }
+      db.clsClients = db.clsClients.filter(
+        (c) => c.isDirect || c.id === 'cls-direct' || usedClsIds.has(c.id)
+      );
     }
 
     if (payload.spreadsheetUrl) {

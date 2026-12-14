@@ -35,6 +35,7 @@ import {
   listFilesInDriveFolder,
   listGoogleSpreadsheets,
   parseLocalExcelWorkbook,
+  parseTabRows,
   readDriveExcelOrCsvWorkbook,
   readFullGoogleWorkbook,
   writePortalToGoogleSheet,
@@ -302,11 +303,18 @@ export function GoogleSheetsConnectModal({
   async function handleImportIntoPortal() {
     if (!workbook) return;
     const selectedTabs = workbook.tabs
-      .map((tab) => ({
-        title: tab.title,
-        target: tabTargets[tab.title] ?? tab.suggestedTarget,
-        rows: tab.parsedRows as unknown as Array<Record<string, unknown>>,
-      }))
+      .map((tab) => {
+        const chosenTarget = tabTargets[tab.title] ?? tab.suggestedTarget;
+        const rowsToImport =
+          chosenTarget !== 'skip' && tab.rawValues && chosenTarget !== tab.suggestedTarget
+            ? parseTabRows(tab.title, tab.rawValues, chosenTarget).parsedRows
+            : tab.parsedRows;
+        return {
+          title: tab.title,
+          target: chosenTarget,
+          rows: rowsToImport as unknown as Array<Record<string, unknown>>,
+        };
+      })
       .filter((t) => t.target !== 'skip' && t.rows.length > 0);
 
     if (selectedTabs.length === 0) {
@@ -757,12 +765,34 @@ export function GoogleSheetsConnectModal({
                         <select
                           aria-label={`Destino para pestaña ${tab.title}`}
                           value={target}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextTarget = e.target.value as SheetImportTarget;
                             setTabTargets((prev) => ({
                               ...prev,
-                              [tab.title]: e.target.value as SheetImportTarget,
-                            }))
-                          }
+                              [tab.title]: nextTarget,
+                            }));
+                            if (tab.rawValues && nextTarget !== 'skip') {
+                              const reparsed = parseTabRows(tab.title, tab.rawValues, nextTarget);
+                              setWorkbook((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      tabs: prev.tabs.map((item) =>
+                                        item.title === tab.title
+                                          ? {
+                                              ...item,
+                                              suggestedTarget: nextTarget,
+                                              headers: reparsed.headers,
+                                              parsedRows: reparsed.parsedRows,
+                                              sampleRawRows: reparsed.sampleRawRows,
+                                            }
+                                          : item
+                                      ),
+                                    }
+                                  : prev
+                              );
+                            }
+                          }}
                           className="rounded-lg border border-white/15 bg-[#070B10] px-3 py-1.5 text-xs text-white focus:border-[#C6A15B] focus:outline-none"
                         >
                           {TARGET_OPTIONS.map((opt) => (

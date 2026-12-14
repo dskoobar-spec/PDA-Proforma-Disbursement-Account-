@@ -49,6 +49,7 @@ export interface DiscoveredSheetTab {
   totalRows: number;
   parsedRows: ParsedSheetRow[];
   sampleRawRows: string[][];
+  rawValues?: string[][];
 }
 
 export interface DiscoveredGoogleWorkbook {
@@ -491,8 +492,18 @@ export function parseTabRows(
 
     if (rawPort) lastPort = rawPort;
     if (rawTerminal) lastTerminal = rawTerminal;
+    if (rawCls) {
+      if (
+        suggestedTarget === 'cls_tariffs' &&
+        lastCls &&
+        rawCls.toLowerCase() !== lastCls.toLowerCase()
+      ) {
+        // Switching to a different CLS client must never inherit the previous client's CONCEPTO PRINCIPAL
+        lastChapter = '';
+      }
+      lastCls = rawCls;
+    }
     if (rawChapter) lastChapter = rawChapter;
-    if (rawCls) lastCls = rawCls;
 
     const primaryRateRaw = get(map.rate) || get(map.rateUsd);
     const parsedPrimary = parseAmountCell(primaryRateRaw);
@@ -513,6 +524,20 @@ export function parseTabRows(
 
     const isTipoSheet = suggestedTarget === 'husbandry' || suggestedTarget === 'crew_change';
     const isGenericRubro = /^(tarifa|tariff|tarrif)\b/i.test(rawConcept);
+
+    // Skip phantom blank/template rows (e.g. trailing rows that only contain "Todas", currency,
+    // unit, or a pre-filled generic dropdown like "Tarifa Fija" with no actual tariff identity or rate)
+    if (
+      amount === null &&
+      !rawCode &&
+      !rawOptic &&
+      !rawChapter &&
+      !rawDesc &&
+      (!rawConcept || isGenericRubro)
+    ) {
+      continue;
+    }
+
     let conceptEs = '';
     if (isTipoSheet) {
       // For Husbandry & Crew Change, rawChapter is the "Tipo" directory column; keep the concept name separate from Tipo
@@ -526,12 +551,24 @@ export function parseTabRows(
         conceptEs = rawChapter || rawOptic || rawConcept;
       }
     } else {
+      const excludedFallbackCols = new Set([
+        map.port,
+        map.terminal,
+        map.cls,
+        map.rate,
+        map.rateUsd,
+        map.currency,
+        map.unit,
+        map.formula,
+        map.condition,
+        map.ref,
+      ]);
       conceptEs =
         rawConcept ||
         (suggestedTarget !== 'port_tariffs' && (rawChapter || rawOptic) ? rawChapter || rawOptic : '') ||
         rawDesc ||
         rawChapter ||
-        trimmedRow.find((c, i) => i !== map.port && i !== map.terminal && i !== map.rate && c.length > 2) ||
+        trimmedRow.find((c, i) => !excludedFallbackCols.has(i) && c.length > 2) ||
         '';
     }
 
@@ -555,6 +592,8 @@ export function parseTabRows(
       } else {
         chapter = lastChapter || 'Pilotaje / Factor UAB';
       }
+    } else if (suggestedTarget === 'cls_tariffs') {
+      chapter = rawChapter || lastChapter || defaultChapterByTarget.cls_tariffs;
     } else {
       chapter = rawChapter || lastChapter || defaultChapterByTarget[suggestedTarget] || title;
     }
@@ -630,6 +669,7 @@ function buildDiscoveredFromXlsxWorkbook(
       totalRows: Math.max(0, rawValues.length - 1),
       parsedRows: parsed.parsedRows,
       sampleRawRows: parsed.sampleRawRows,
+      rawValues,
     };
   });
 
@@ -799,6 +839,7 @@ export async function readFullGoogleWorkbook(
       totalRows: Math.max(0, rawValues.length - 1),
       parsedRows: parsed.parsedRows,
       sampleRawRows: parsed.sampleRawRows,
+      rawValues,
     };
   });
 
