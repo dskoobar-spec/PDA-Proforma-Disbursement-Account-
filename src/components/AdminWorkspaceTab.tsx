@@ -4,6 +4,7 @@ import {
   ArrowUpFromLine,
   Building2,
   Check,
+  CloudUpload,
   Copy,
   ExternalLink,
   FileSpreadsheet,
@@ -27,6 +28,7 @@ import {
   deleteTerminal,
   fetchSheetsBridgeScript,
   importCsvText,
+  publishCurrentCatalogToCloud,
   pullSheetsIntoPortal,
   pushPortalToSheets,
   updatePortalSettings,
@@ -149,7 +151,38 @@ export function AdminWorkspaceTab({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            id="admin-publish-cloud-btn"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              setMessage(null);
+              void publishCurrentCatalogToCloud()
+                .then((res) => {
+                  const summaryMsg = `Tarifario sincronizado en la nube (${res.tariffCount} tarifas y ${res.clsClientCount} clientes CLS visibles para todos los usuarios).`;
+                  setMessage(summaryMsg);
+                  onNotify?.(summaryMsg);
+                })
+                .catch((err) => {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : 'No se pudo publicar el tarifario en la nube.'
+                  );
+                })
+                .finally(() => {
+                  setBusy(false);
+                });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#2DD4BF]/40 bg-[#2DD4BF]/12 text-[#2DD4BF] hover:bg-[#2DD4BF]/20 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+            Publicar tarifas en la nube
+          </button>
+
           {[
             { id: 'users_access', label: 'Usuarios y Ligas', icon: UserCheck },
             { id: 'ports_hierarchy', label: 'Puertos y Terminales', icon: Building2 },

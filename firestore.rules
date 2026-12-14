@@ -29,6 +29,14 @@ service cloud.firestore {
         id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isOptionalString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isOptionalNumber(val) {
+      return val == null || val is number;
+    }
+
     function emailToDocId(email) {
       return email.lower()
         .replace('@', '__at__')
@@ -58,6 +66,15 @@ service cloud.firestore {
 
     function isAdmin() {
       return isPrimaryAdmin() || isAssignedAdmin();
+    }
+
+    function isAuthorizedPortalUser() {
+      return isPrimaryAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))).data.role in ['user', 'admin'] &&
+        get(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))).data.active == true
+      );
     }
 
     function isOwnAccessDoc(userKey) {
@@ -135,17 +152,318 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidPortalCatalogMeta(data) {
+      return data.keys().hasAll([
+          'brandName',
+          'eyebrowText',
+          'heroTitle',
+          'heroHighlight',
+          'heroSubtitle',
+          'heroImageUrl',
+          'logoImageUrl',
+          'logoOpacity',
+          'defaultRoe',
+          'footerText',
+          'sheetsBridgeUrl',
+          'sheetsSpreadsheetUrl',
+          'lastSyncAt',
+          'catalogVersion',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName',
+          'eyebrowText',
+          'heroTitle',
+          'heroHighlight',
+          'heroSubtitle',
+          'heroImageUrl',
+          'logoImageUrl',
+          'logoOpacity',
+          'defaultRoe',
+          'footerText',
+          'sheetsBridgeUrl',
+          'sheetsSpreadsheetUrl',
+          'lastSyncAt',
+          'catalogVersion',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() <= 160 &&
+        data.eyebrowText is string && data.eyebrowText.size() <= 200 &&
+        data.heroTitle is string && data.heroTitle.size() <= 160 &&
+        data.heroHighlight is string && data.heroHighlight.size() <= 160 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 500 &&
+        data.heroImageUrl is string && data.heroImageUrl.size() <= 500 &&
+        data.logoImageUrl is string && data.logoImageUrl.size() <= 500 &&
+        data.logoOpacity is number && data.logoOpacity >= 0 && data.logoOpacity <= 1 &&
+        data.defaultRoe is number && data.defaultRoe > 0 && data.defaultRoe <= 500 &&
+        data.footerText is string && data.footerText.size() <= 300 &&
+        data.sheetsBridgeUrl is string && data.sheetsBridgeUrl.size() <= 500 &&
+        data.sheetsSpreadsheetUrl is string && data.sheetsSpreadsheetUrl.size() <= 500 &&
+        isOptionalString(data.lastSyncAt, 64) &&
+        data.catalogVersion is number && data.catalogVersion >= 1 &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPortalPort(data, portId) {
+      return data.keys().hasAll(['id', 'code', 'name', 'state', 'coast', 'authority', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'name', 'state', 'coast', 'authority', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.id == portId &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.state is string && data.state.size() <= 120 &&
+        data.coast is string && data.coast.size() <= 120 &&
+        data.authority is string && data.authority.size() <= 160 &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalTerminal(data, terminalId) {
+      return data.keys().hasAll(['id', 'portId', 'code', 'name', 'operator', 'specialty', 'berths', 'maxDraftM', 'notes', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'portId', 'code', 'name', 'operator', 'specialty', 'berths', 'maxDraftM', 'notes', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.id == terminalId &&
+        data.portId is string && isValidId(data.portId) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.operator is string && data.operator.size() <= 160 &&
+        data.specialty is string && data.specialty.size() <= 160 &&
+        data.berths is number && data.berths >= 0 && data.berths <= 200 &&
+        data.maxDraftM is number && data.maxDraftM >= 0 && data.maxDraftM <= 100 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalSubterminal(data, subterminalId) {
+      return data.keys().hasAll(['id', 'portId', 'terminalId', 'code', 'name', 'berthPosition', 'notes', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'portId', 'terminalId', 'code', 'name', 'berthPosition', 'notes', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.id == subterminalId &&
+        data.portId is string && isValidId(data.portId) &&
+        data.terminalId is string && isValidId(data.terminalId) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.berthPosition is string && data.berthPosition.size() <= 160 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalClsClient(data, clsId) {
+      return data.keys().hasAll(['id', 'code', 'name', 'category', 'billingCurrency', 'isDirect', 'notes', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'name', 'category', 'billingCurrency', 'isDirect', 'notes', 'visibility', 'updatedByUid', 'updatedAt']) &&
+        data.id == clsId &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.category is string && data.category.size() <= 120 &&
+        data.billingCurrency is string && data.billingCurrency in ['USD', 'MXN'] &&
+        data.isDirect is bool &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalTariff(data, tariffId) {
+      return data.keys().hasAll([
+          'id',
+          'portId',
+          'terminalId',
+          'subterminalId',
+          'clsClientId',
+          'tariffCategory',
+          'chapter',
+          'code',
+          'optic',
+          'description',
+          'conceptEs',
+          'conceptEn',
+          'cargoService',
+          'unitBase',
+          'formulaExpr',
+          'conditionNote',
+          'currency',
+          'rateAmount',
+          'effectiveDate',
+          'validUntil',
+          'operatorRef',
+          'isPublic',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'portId',
+          'terminalId',
+          'subterminalId',
+          'clsClientId',
+          'tariffCategory',
+          'chapter',
+          'code',
+          'optic',
+          'description',
+          'conceptEs',
+          'conceptEn',
+          'cargoService',
+          'unitBase',
+          'formulaExpr',
+          'conditionNote',
+          'currency',
+          'rateAmount',
+          'effectiveDate',
+          'validUntil',
+          'operatorRef',
+          'isPublic',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.id == tariffId &&
+        isOptionalString(data.portId, 128) &&
+        isOptionalString(data.terminalId, 128) &&
+        isOptionalString(data.subterminalId, 128) &&
+        isOptionalString(data.clsClientId, 128) &&
+        data.tariffCategory is string && data.tariffCategory in ['port', 'cls'] &&
+        data.chapter is string && data.chapter.size() >= 1 && data.chapter.size() <= 200 &&
+        data.code is string && data.code.size() <= 64 &&
+        data.optic is string && data.optic.size() <= 240 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.conceptEs is string && data.conceptEs.size() >= 1 && data.conceptEs.size() <= 400 &&
+        data.conceptEn is string && data.conceptEn.size() >= 1 && data.conceptEn.size() <= 400 &&
+        data.cargoService is string && data.cargoService.size() <= 160 &&
+        data.unitBase is string && data.unitBase.size() <= 160 &&
+        data.formulaExpr is string && data.formulaExpr.size() <= 300 &&
+        data.conditionNote is string && data.conditionNote.size() <= 600 &&
+        data.currency is string && data.currency in ['MXN', 'USD'] &&
+        isOptionalNumber(data.rateAmount) &&
+        data.effectiveDate is string && data.effectiveDate.size() <= 32 &&
+        isOptionalString(data.validUntil, 32) &&
+        data.operatorRef is string && data.operatorRef.size() <= 160 &&
+        data.isPublic is bool &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalSurcharge(data, surchargeId) {
+      return data.keys().hasAll([
+          'id',
+          'portId',
+          'terminalId',
+          'clsClientId',
+          'cargoService',
+          'nameEs',
+          'nameEn',
+          'surchargeType',
+          'value',
+          'currency',
+          'triggerCondition',
+          'appliesTo',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'portId',
+          'terminalId',
+          'clsClientId',
+          'cargoService',
+          'nameEs',
+          'nameEn',
+          'surchargeType',
+          'value',
+          'currency',
+          'triggerCondition',
+          'appliesTo',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.id == surchargeId &&
+        isOptionalString(data.portId, 128) &&
+        isOptionalString(data.terminalId, 128) &&
+        isOptionalString(data.clsClientId, 128) &&
+        data.cargoService is string && data.cargoService.size() <= 160 &&
+        data.nameEs is string && data.nameEs.size() >= 1 && data.nameEs.size() <= 200 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 200 &&
+        data.surchargeType is string && data.surchargeType in ['percentage', 'fixed'] &&
+        data.value is number && data.value >= 0 && data.value <= 100000000 &&
+        data.currency is string && data.currency in ['MXN', 'USD'] &&
+        data.triggerCondition is string && data.triggerCondition.size() <= 300 &&
+        data.appliesTo is string && data.appliesTo in ['cls', 'port', 'both'] &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalPdaOpsRate(data, rateId) {
+      return data.keys().hasAll([
+          'id',
+          'portId',
+          'portName',
+          'terminalId',
+          'terminalName',
+          'product',
+          'vesselType',
+          'purpose',
+          'opsRate',
+          'opsRateUnit',
+          'quantityUnit',
+          'notes',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'portId',
+          'portName',
+          'terminalId',
+          'terminalName',
+          'product',
+          'vesselType',
+          'purpose',
+          'opsRate',
+          'opsRateUnit',
+          'quantityUnit',
+          'notes',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.id == rateId &&
+        data.portId is string && data.portId.size() >= 1 && data.portId.size() <= 128 &&
+        data.portName is string && data.portName.size() <= 160 &&
+        data.terminalId is string && data.terminalId.size() >= 1 && data.terminalId.size() <= 128 &&
+        data.terminalName is string && data.terminalName.size() <= 160 &&
+        data.product is string && data.product.size() >= 1 && data.product.size() <= 200 &&
+        data.vesselType is string && data.vesselType.size() <= 120 &&
+        data.purpose is string && data.purpose.size() <= 64 &&
+        data.opsRate is number && data.opsRate > 0 &&
+        data.opsRateUnit is string && data.opsRateUnit.size() <= 64 &&
+        data.quantityUnit is string && data.quantityUnit.size() <= 32 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
     // ---------------------------------------------------------
     // Collection: /portal_users/{userKey}
     // ---------------------------------------------------------
     match /portal_users/{userKey} {
-      // PII-isolated single-doc read: verified user can read ONLY their own access doc; admins can read any
       allow get: if isSignedIn() && isValidId(userKey) && (isOwnAccessDoc(userKey) || isAdmin());
-
-      // Only verified admins can list the full user directory
       allow list: if isVerifiedUser() && isAdmin();
 
-      // Only verified admins can assign new users
       allow create: if isVerifiedUser() &&
         isValidId(userKey) &&
         isValidPortalUserAccess(incoming(), userKey) &&
@@ -155,7 +473,6 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         isAdmin();
 
-      // Action-based update: only verified admins can modify allowed mutable fields
       allow update: if isVerifiedUser() &&
         isValidId(userKey) &&
         isValidPortalUserAccess(incoming(), userKey) &&
@@ -175,7 +492,6 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      // Only verified admins can revoke/delete user entries (cannot delete primary admin record if present)
       allow delete: if isVerifiedUser() &&
         isValidId(userKey) &&
         userKey != emailToDocId('dskoobar@gmail.com') &&
@@ -207,6 +523,250 @@ service cloud.firestore {
         isAdmin();
 
       allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_catalog_meta/{metaId}
+    // ---------------------------------------------------------
+    match /portal_catalog_meta/{metaId} {
+      allow get: if isValidId(metaId) &&
+        metaId == 'default' &&
+        (resource == null || resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(metaId) &&
+        metaId == 'default' &&
+        isValidPortalCatalogMeta(incoming()) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(metaId) &&
+        metaId == 'default' &&
+        isValidPortalCatalogMeta(incoming()) && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'brandName',
+              'eyebrowText',
+              'heroTitle',
+              'heroHighlight',
+              'heroSubtitle',
+              'heroImageUrl',
+              'logoImageUrl',
+              'logoOpacity',
+              'defaultRoe',
+              'footerText',
+              'sheetsBridgeUrl',
+              'sheetsSpreadsheetUrl',
+              'lastSyncAt',
+              'catalogVersion',
+              'visibility',
+              'updatedByUid',
+              'updatedAt'
+            ]) &&
+            isAdmin()
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'catalogVersion',
+              'updatedByUid',
+              'updatedAt'
+            ]) &&
+            isAuthorizedPortalUser()
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_ports/{portId}
+    // ---------------------------------------------------------
+    match /portal_ports/{portId} {
+      allow get: if isValidId(portId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(portId) &&
+        isValidPortalPort(incoming(), portId) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(portId) &&
+        isValidPortalPort(incoming(), portId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'state', 'coast', 'authority', 'visibility', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(portId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_terminals/{terminalId}
+    // ---------------------------------------------------------
+    match /portal_terminals/{terminalId} {
+      allow get: if isValidId(terminalId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(terminalId) &&
+        isValidPortalTerminal(incoming(), terminalId) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(terminalId) &&
+        isValidPortalTerminal(incoming(), terminalId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'portId', 'code', 'name', 'operator', 'specialty', 'berths', 'maxDraftM', 'notes', 'visibility', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(terminalId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_subterminals/{subterminalId}
+    // ---------------------------------------------------------
+    match /portal_subterminals/{subterminalId} {
+      allow get: if isValidId(subterminalId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(subterminalId) &&
+        isValidPortalSubterminal(incoming(), subterminalId) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(subterminalId) &&
+        isValidPortalSubterminal(incoming(), subterminalId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'portId', 'terminalId', 'code', 'name', 'berthPosition', 'notes', 'visibility', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(subterminalId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_cls_clients/{clsId}
+    // ---------------------------------------------------------
+    match /portal_cls_clients/{clsId} {
+      allow get: if isValidId(clsId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(clsId) &&
+        isValidPortalClsClient(incoming(), clsId) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(clsId) &&
+        isValidPortalClsClient(incoming(), clsId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'category', 'billingCurrency', 'isDirect', 'notes', 'visibility', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(clsId) && clsId != 'cls-direct' && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_tariffs/{tariffId}
+    // ---------------------------------------------------------
+    match /portal_tariffs/{tariffId} {
+      allow get: if isValidId(tariffId) && (resource.data.isPublic == true || isAuthorizedPortalUser());
+      allow list: if resource.data.isPublic == true || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(tariffId) &&
+        isValidPortalTariff(incoming(), tariffId) &&
+        isAuthorizedPortalUser();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(tariffId) &&
+        isValidPortalTariff(incoming(), tariffId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'portId',
+          'terminalId',
+          'subterminalId',
+          'clsClientId',
+          'tariffCategory',
+          'chapter',
+          'code',
+          'optic',
+          'description',
+          'conceptEs',
+          'conceptEn',
+          'cargoService',
+          'unitBase',
+          'formulaExpr',
+          'conditionNote',
+          'currency',
+          'rateAmount',
+          'effectiveDate',
+          'validUntil',
+          'operatorRef',
+          'isPublic',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(tariffId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_surcharges/{surchargeId}
+    // ---------------------------------------------------------
+    match /portal_surcharges/{surchargeId} {
+      allow get: if isValidId(surchargeId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(surchargeId) &&
+        isValidPortalSurcharge(incoming(), surchargeId) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(surchargeId) &&
+        isValidPortalSurcharge(incoming(), surchargeId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'portId', 'terminalId', 'clsClientId', 'name', 'triggerCondition', 'percent', 'fixedAmount', 'currency', 'notes', 'visibility', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(surchargeId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_pda_ops_rates/{rateId}
+    // ---------------------------------------------------------
+    match /portal_pda_ops_rates/{rateId} {
+      allow get: if isValidId(rateId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
+      allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(rateId) &&
+        isValidPortalPdaOpsRate(incoming(), rateId) &&
+        isAuthorizedPortalUser();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(rateId) &&
+        isValidPortalPdaOpsRate(incoming(), rateId) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'portId', 'portName', 'terminalId', 'terminalName', 'product', 'vesselType', 'purpose', 'opsRate', 'opsRateUnit', 'quantityUnit', 'notes', 'visibility', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isAuthorizedPortalUser();
+
+      allow delete: if isVerifiedUser() && isValidId(rateId) && isAdmin();
     }
   }
 }

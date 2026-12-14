@@ -1,3 +1,22 @@
+import {
+  deleteSingleClsClientFromCloud,
+  deleteSinglePdaOpsRateFromCloud,
+  deleteSinglePortFromCloud,
+  deleteSingleSubterminalFromCloud,
+  deleteSingleSurchargeFromCloud,
+  deleteSingleTariffFromCloud,
+  deleteSingleTerminalFromCloud,
+  fetchCloudCatalogSnapshot,
+  publishFullCatalogToCloud,
+  syncSettingsToCloud,
+  syncSingleClsClientToCloud,
+  syncSinglePdaOpsRateToCloud,
+  syncSinglePortToCloud,
+  syncSingleSubterminalToCloud,
+  syncSingleSurchargeToCloud,
+  syncSingleTariffToCloud,
+  syncSingleTerminalToCloud,
+} from './firebaseCatalog';
 import { getStaticAgreementDataUrl, staticStore } from './staticLocalStore';
 import type {
   AgreementRecord,
@@ -15,8 +34,94 @@ import type {
 } from './types';
 
 // Automatically detects whether an Express backend is reachable (/api/bootstrap returns JSON)
-// or if the app is running as a static deployment (e.g. GitHub Pages).
+// or if the app is running as a static deployment (e.g. Vercel / GitHub Pages).
 let backendMode: 'unknown' | 'express' | 'static' = 'unknown';
+
+// Cloud catalog hydration state for shared Firestore persistence across Admin, Users, and Public views
+let cloudHydrationPromise: Promise<number | null> | null = null;
+let lastCloudCatalogVersion: number | null = null;
+let lastHydratedIncludePrivate = false;
+
+export function getLastCloudCatalogVersion(): number | null {
+  return lastCloudCatalogVersion;
+}
+
+export async function ensureCloudCatalogHydrated(
+  includePrivate = false,
+  forceRefresh = false
+): Promise<number | null> {
+  if (
+    !forceRefresh &&
+    cloudHydrationPromise &&
+    (!includePrivate || lastHydratedIncludePrivate)
+  ) {
+    return cloudHydrationPromise;
+  }
+  lastHydratedIncludePrivate = includePrivate;
+  cloudHydrationPromise = (async () => {
+    try {
+      const snapshot = await fetchCloudCatalogSnapshot(includePrivate);
+      if (snapshot) {
+        staticStore.applyCloudSnapshot(snapshot);
+        lastCloudCatalogVersion = snapshot.catalogVersion;
+        return snapshot.catalogVersion;
+      }
+      lastCloudCatalogVersion = 0;
+      return 0;
+    } catch (err) {
+      console.warn('Cloud catalog hydration fallback to local cache:', err);
+      return lastCloudCatalogVersion;
+    }
+  })();
+  return cloudHydrationPromise;
+}
+
+export async function publishCurrentCatalogToCloud(): Promise<{
+  version: number;
+  tariffCount: number;
+  clsClientCount: number;
+}> {
+  if (backendMode === 'express') {
+    const [boot, allTariffs, allSurcharges, allOpsRates] = await Promise.all([
+      fetchBootstrap(),
+      fetchTariffs(true),
+      fetchSurcharges(),
+      fetchPdaOpsRates().catch(() => []),
+    ]);
+    const version = await publishFullCatalogToCloud({
+      settings: boot.settings,
+      ports: boot.ports,
+      terminals: boot.terminals,
+      subterminals: boot.subterminals,
+      clsClients: boot.clsClients,
+      tariffs: allTariffs,
+      surcharges: allSurcharges,
+      pdaOpsRates: allOpsRates,
+    });
+    lastCloudCatalogVersion = version;
+    return {
+      version,
+      tariffCount: allTariffs.length,
+      clsClientCount: boot.clsClients.filter((c) => !c.isDirect).length,
+    };
+  }
+  const snap = staticStore.exportCatalogSnapshot();
+  const version = await publishFullCatalogToCloud(snap);
+  lastCloudCatalogVersion = version;
+  return {
+    version,
+    tariffCount: snap.tariffs.length,
+    clsClientCount: snap.clsClients.filter((c) => !c.isDirect).length,
+  };
+}
+
+async function mirrorFullCatalogBestEffort(): Promise<void> {
+  try {
+    await publishCurrentCatalogToCloud();
+  } catch (err) {
+    console.warn('Background cloud catalog sync skipped:', err);
+  }
+}
 
 async function tryExpressRequest<T>(
   requestFn: () => Promise<Response>,
@@ -79,14 +184,20 @@ export function resolveAgreementFileUrl(
 export async function fetchBootstrap(): Promise<BootstrapPayload> {
   return tryExpressRequest(
     () => fetch('/api/bootstrap'),
-    () => staticStore.bootstrap()
+    async () => {
+      await ensureCloudCatalogHydrated(lastHydratedIncludePrivate);
+      return staticStore.bootstrap();
+    }
   );
 }
 
 export async function fetchTariffs(includePrivate = true): Promise<TariffRecord[]> {
   const data = await tryExpressRequest<{ tariffs: TariffRecord[] }>(
     () => fetch(`/api/tariffs?includePrivate=${includePrivate ? 'true' : 'false'}`),
-    () => ({ tariffs: staticStore.fetchTariffs(includePrivate) })
+    async () => {
+      await ensureCloudCatalogHydrated(lastHydratedIncludePrivate);
+      return { tariffs: staticStore.fetchTariffs(includePrivate) };
+    }
   );
   return data.tariffs;
 }
@@ -94,39 +205,69 @@ export async function fetchTariffs(includePrivate = true): Promise<TariffRecord[
 export async function createTariff(
   input: TariffFormInput
 ): Promise<{ tariff: TariffRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/tariffs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.createTariff(input)
+    async () => {
+      const created = staticStore.createTariff(input);
+      await syncSingleTariffToCloud(created.tariff, staticStore.exportCatalogSnapshot().settings).catch(
+        (err) => console.warn('Cloud tariff sync skipped:', err)
+      );
+      return created;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSingleTariffToCloud(result.tariff).catch(() => {});
+  }
+  return result;
 }
 
 export async function updateTariff(
   id: string,
   input: TariffFormInput
 ): Promise<{ tariff: TariffRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch(`/api/tariffs/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.updateTariff(id, input)
+    async () => {
+      const updated = staticStore.updateTariff(id, input);
+      await syncSingleTariffToCloud(updated.tariff, staticStore.exportCatalogSnapshot().settings).catch(
+        (err) => console.warn('Cloud tariff update sync skipped:', err)
+      );
+      return updated;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSingleTariffToCloud(result.tariff).catch(() => {});
+  }
+  return result;
 }
 
 export async function deleteTariff(
   id: string
 ): Promise<{ deleted: boolean; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () => fetch(`/api/tariffs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    () => staticStore.deleteTariff(id)
+    async () => {
+      const removed = staticStore.deleteTariff(id);
+      await deleteSingleTariffFromCloud(id).catch((err) =>
+        console.warn('Cloud tariff delete sync skipped:', err)
+      );
+      return removed;
+    }
   );
+  if (backendMode === 'express') {
+    void deleteSingleTariffFromCloud(id).catch(() => {});
+  }
+  return result;
 }
 
 export async function createPort(input: {
@@ -136,24 +277,40 @@ export async function createPort(input: {
   coast: string;
   authority: string;
 }): Promise<{ port: PortRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/ports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.createPort(input)
+    async () => {
+      const created = staticStore.createPort(input);
+      await syncSinglePortToCloud(created.port).catch(() => {});
+      return created;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSinglePortToCloud(result.port).catch(() => {});
+  }
+  return result;
 }
 
 export async function deletePort(
   id: string
 ): Promise<{ deleted: boolean; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () => fetch(`/api/ports/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    () => staticStore.deletePort(id)
+    async () => {
+      const removed = staticStore.deletePort(id);
+      await deleteSinglePortFromCloud(id).catch(() => {});
+      return removed;
+    }
   );
+  if (backendMode === 'express') {
+    void deleteSinglePortFromCloud(id).catch(() => {});
+  }
+  return result;
 }
 
 export async function createTerminal(input: {
@@ -166,24 +323,40 @@ export async function createTerminal(input: {
   maxDraftM: number;
   notes: string;
 }): Promise<{ terminal: TerminalRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/terminals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.createTerminal(input)
+    async () => {
+      const created = staticStore.createTerminal(input);
+      await syncSingleTerminalToCloud(created.terminal).catch(() => {});
+      return created;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSingleTerminalToCloud(result.terminal).catch(() => {});
+  }
+  return result;
 }
 
 export async function deleteTerminal(
   id: string
 ): Promise<{ deleted: boolean; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () => fetch(`/api/terminals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    () => staticStore.deleteTerminal(id)
+    async () => {
+      const removed = staticStore.deleteTerminal(id);
+      await deleteSingleTerminalFromCloud(id).catch(() => {});
+      return removed;
+    }
   );
+  if (backendMode === 'express') {
+    void deleteSingleTerminalFromCloud(id).catch(() => {});
+  }
+  return result;
 }
 
 export async function createSubterminal(input: {
@@ -194,24 +367,40 @@ export async function createSubterminal(input: {
   berthPosition: string;
   notes: string;
 }): Promise<{ subterminal: SubterminalRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/subterminals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.createSubterminal(input)
+    async () => {
+      const created = staticStore.createSubterminal(input);
+      await syncSingleSubterminalToCloud(created.subterminal).catch(() => {});
+      return created;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSingleSubterminalToCloud(result.subterminal).catch(() => {});
+  }
+  return result;
 }
 
 export async function deleteSubterminal(
   id: string
 ): Promise<{ deleted: boolean; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () => fetch(`/api/subterminals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    () => staticStore.deleteSubterminal(id)
+    async () => {
+      const removed = staticStore.deleteSubterminal(id);
+      await deleteSingleSubterminalFromCloud(id).catch(() => {});
+      return removed;
+    }
   );
+  if (backendMode === 'express') {
+    void deleteSingleSubterminalFromCloud(id).catch(() => {});
+  }
+  return result;
 }
 
 export async function createClsClient(input: {
@@ -222,30 +411,49 @@ export async function createClsClient(input: {
   billingCurrency: 'USD' | 'MXN';
   notes: string;
 }): Promise<{ clsClient: ClsClientRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/cls-clients', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.createClsClient(input)
+    async () => {
+      const created = staticStore.createClsClient(input);
+      await syncSingleClsClientToCloud(created.clsClient).catch(() => {});
+      return created;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSingleClsClientToCloud(result.clsClient).catch(() => {});
+  }
+  return result;
 }
 
 export async function deleteClsClient(
   id: string
 ): Promise<{ deleted: boolean; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () => fetch(`/api/cls-clients/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    () => staticStore.deleteClsClient(id)
+    async () => {
+      const removed = staticStore.deleteClsClient(id);
+      await deleteSingleClsClientFromCloud(id).catch(() => {});
+      return removed;
+    }
   );
+  if (backendMode === 'express') {
+    void deleteSingleClsClientFromCloud(id).catch(() => {});
+  }
+  return result;
 }
 
 export async function fetchSurcharges(): Promise<SurchargeRecord[]> {
   const data = await tryExpressRequest<{ surcharges: SurchargeRecord[] }>(
     () => fetch('/api/surcharges'),
-    () => ({ surcharges: staticStore.fetchSurcharges() })
+    async () => {
+      await ensureCloudCatalogHydrated(lastHydratedIncludePrivate);
+      return { surcharges: staticStore.fetchSurcharges() };
+    }
   );
   return data.surcharges;
 }
@@ -253,24 +461,40 @@ export async function fetchSurcharges(): Promise<SurchargeRecord[]> {
 export async function createSurcharge(
   input: SurchargeFormInput
 ): Promise<{ surcharge: SurchargeRecord; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/surcharges', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.createSurcharge(input)
+    async () => {
+      const created = staticStore.createSurcharge(input);
+      await syncSingleSurchargeToCloud(created.surcharge).catch(() => {});
+      return created;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSingleSurchargeToCloud(result.surcharge).catch(() => {});
+  }
+  return result;
 }
 
 export async function deleteSurcharge(
   id: string
 ): Promise<{ deleted: boolean; summary: DirectorySummary }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () => fetch(`/api/surcharges/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    () => staticStore.deleteSurcharge(id)
+    async () => {
+      const removed = staticStore.deleteSurcharge(id);
+      await deleteSingleSurchargeFromCloud(id).catch(() => {});
+      return removed;
+    }
   );
+  if (backendMode === 'express') {
+    void deleteSingleSurchargeFromCloud(id).catch(() => {});
+  }
+  return result;
 }
 
 export async function fetchAgreements(publicOnly = false): Promise<AgreementRecord[]> {
@@ -371,15 +595,23 @@ export async function deleteAgreement(
 export async function updatePortalSettings(
   input: Partial<PortalSettings>
 ): Promise<{ settings: PortalSettings }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    () => staticStore.updateSettings(input)
+    async () => {
+      const updated = staticStore.updateSettings(input);
+      await syncSettingsToCloud(updated.settings).catch(() => {});
+      return updated;
+    }
   );
+  if (backendMode === 'express') {
+    void syncSettingsToCloud(result.settings).catch(() => {});
+  }
+  return result;
 }
 
 export async function uploadPortalMedia(
@@ -405,15 +637,24 @@ export async function importCsvText(csvText: string): Promise<{
   tariffsInserted: number;
   summary: DirectorySummary;
 }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/import/csv', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ csvText }),
       }),
-    () => staticStore.importCsv(csvText)
+    async () => {
+      const imported = staticStore.importCsv(csvText);
+      const version = await publishFullCatalogToCloud(staticStore.exportCatalogSnapshot());
+      lastCloudCatalogVersion = version;
+      return imported;
+    }
   );
+  if (backendMode === 'express') {
+    void mirrorFullCatalogBestEffort();
+  }
+  return result;
 }
 
 export async function fetchSheetsBridgeScript(): Promise<{ script: string }> {
@@ -496,15 +737,24 @@ export async function importLiveGoogleSheets(payload: {
   settings: PortalSettings;
   summary: DirectorySummary;
 }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/sheets/import-live', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       }),
-    () => staticStore.importLiveGoogleSheets(payload)
+    async () => {
+      const imported = staticStore.importLiveGoogleSheets(payload);
+      const version = await publishFullCatalogToCloud(staticStore.exportCatalogSnapshot());
+      lastCloudCatalogVersion = version;
+      return imported;
+    }
   );
+  if (backendMode === 'express') {
+    void mirrorFullCatalogBestEffort();
+  }
+  return result;
 }
 
 export async function fetchPdaConfig(): Promise<import('./pdaTypes').PdaWorkspaceConfig | null> {
@@ -621,7 +871,10 @@ export async function deletePdaRecord(id: string, role: string): Promise<void> {
 export async function fetchPdaOpsRates(): Promise<import('./pdaTypes').PdaOpsRateRecord[]> {
   const data = await tryExpressRequest<{ opsRates: import('./pdaTypes').PdaOpsRateRecord[] }>(
     () => fetch('/api/pda/ops-rates'),
-    () => ({ opsRates: staticStore.fetchPdaOpsRates() })
+    async () => {
+      await ensureCloudCatalogHydrated(lastHydratedIncludePrivate);
+      return { opsRates: staticStore.fetchPdaOpsRates() };
+    }
   );
   return data.opsRates;
 }
@@ -649,8 +902,15 @@ export async function upsertPdaOpsRate(
         headers: { 'Content-Type': 'application/json', 'x-portal-role': role },
         body: JSON.stringify(input),
       }),
-    () => ({ opsRate: staticStore.upsertPdaOpsRate(input) })
+    async () => {
+      const saved = staticStore.upsertPdaOpsRate(input);
+      await syncSinglePdaOpsRateToCloud(saved).catch(() => {});
+      return { opsRate: saved };
+    }
   );
+  if (backendMode === 'express') {
+    void syncSinglePdaOpsRateToCloud(data.opsRate).catch(() => {});
+  }
   return data.opsRate;
 }
 
@@ -661,9 +921,13 @@ export async function deletePdaOpsRate(id: string, role: string): Promise<void> 
         method: 'DELETE',
         headers: { 'x-portal-role': role },
       }),
-    () => {
+    async () => {
       staticStore.deletePdaOpsRate(id);
+      await deleteSinglePdaOpsRateFromCloud(id).catch(() => {});
       return { deleted: true };
     }
   );
+  if (backendMode === 'express') {
+    void deleteSinglePdaOpsRateFromCloud(id).catch(() => {});
+  }
 }

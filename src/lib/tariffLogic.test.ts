@@ -1962,4 +1962,85 @@ test('CLS multi-client parsing preserves distinct clsName clients without cross-
   );
 });
 
+test('Cloud catalog Firestore payload builders enforce blueprint maxLength, safe image URLs, sanitized IDs, and numeric bounds', async () => {
+  const {
+    buildCatalogMetaPayload,
+    buildTariffPayload,
+    sanitizeCloudId,
+  } = await import('./firebaseCatalog.ts');
+
+  // 1) sanitizeCloudId strips accents/spaces/special chars and respects <= 128 chars
+  assert.equal(sanitizeCloudId('Coatzacoalcos / Terminal #1 (Élite)'), 'Coatzacoalcos-Terminal-1-Elite');
+  assert.equal(sanitizeCloudId('   ', 'tar'), 'tar_1');
+  assert.ok(sanitizeCloudId('a'.repeat(200), 'tar').length <= 128);
+
+  // 2) buildCatalogMetaPayload strips huge base64 data: URLs back to safe defaults and clamps numbers
+  const meta = buildCatalogMetaPayload(
+    {
+      brandName: 'B'.repeat(250),
+      eyebrowText: 'Eyebrow',
+      heroTitle: 'Title',
+      heroHighlight: 'Highlight',
+      heroSubtitle: 'Sub'.repeat(250),
+      heroImageUrl: 'data:image/jpeg;base64,' + 'A'.repeat(2000),
+      logoImageUrl: 'data:image/png;base64,' + 'B'.repeat(2000),
+      logoOpacity: 5.5,
+      defaultRoe: -10,
+      footerText: 'Footer',
+      sheetsBridgeUrl: 'https://script.google.com/macros/s/test/exec',
+      sheetsSpreadsheetUrl: 'https://docs.google.com/spreadsheets/d/abc123/edit',
+      lastSyncAt: '2026-12-14T13:00:00.000Z',
+    },
+    3.9,
+    'adminUid123'
+  );
+  assert.equal((meta.brandName as string).length, 160);
+  assert.equal((meta.heroSubtitle as string).length, 500);
+  assert.equal(meta.heroImageUrl, '/assets/hero_maritime_terminal.jpg');
+  assert.equal(meta.logoImageUrl, '/assets/inchcape_logo.png');
+  assert.equal(meta.logoOpacity, 1);
+  assert.equal(meta.defaultRoe, 0.01);
+  assert.equal(meta.catalogVersion, 3);
+  assert.equal(meta.visibility, 'public');
+  assert.equal(meta.updatedByUid, 'adminUid123');
+
+  // 3) buildTariffPayload clips strings, normalizes NaN rateAmount to null, and preserves strict schema keys
+  const built = buildTariffPayload(
+    {
+      id: 'tar/coatza 01!',
+      portId: 'Coatzacoalcos MX',
+      terminalId: null,
+      subterminalId: null,
+      clsClientId: 'cls-cassiopeia',
+      tariffCategory: 'cls',
+      chapter: 'C'.repeat(300),
+      code: '1010002',
+      optic: 'Optic',
+      description: 'D'.repeat(1500),
+      conceptEs: 'Concepto ES',
+      conceptEn: '',
+      cargoService: 'Crew Change Services',
+      unitBase: 'Por tripulante',
+      formulaExpr: 'tarifa',
+      conditionNote: 'N'.repeat(900),
+      currency: 'USD',
+      rateAmount: Number.NaN,
+      effectiveDate: '2026-01-01',
+      validUntil: null,
+      operatorRef: 'ISS',
+      isPublic: false,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    'adminUid123'
+  );
+  assert.equal(built.id, 'tar-coatza-01');
+  assert.equal(built.data.portId, 'Coatzacoalcos-MX');
+  assert.equal((built.data.chapter as string).length, 200);
+  assert.equal((built.data.description as string).length, 1000);
+  assert.equal((built.data.conditionNote as string).length, 600);
+  assert.equal(built.data.conceptEn, 'Concepto ES');
+  assert.equal(built.data.rateAmount, null);
+  assert.equal(built.data.isPublic, false);
+});
+
 

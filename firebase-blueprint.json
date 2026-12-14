@@ -102,6 +102,225 @@
         }
       },
       "required": ["shareBaseUrl", "updatedByUid", "updatedAt"]
+    },
+    "PortalCatalogMeta": {
+      "title": "PortalCatalogMeta",
+      "description": "Shared cloud portal settings and monotonic catalog version for cross-device live synchronization.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "maxLength": 160 },
+        "eyebrowText": { "type": "string", "maxLength": 200 },
+        "heroTitle": { "type": "string", "maxLength": 160 },
+        "heroHighlight": { "type": "string", "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "maxLength": 500 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "logoImageUrl": { "type": "string", "maxLength": 500 },
+        "logoOpacity": { "type": "number" },
+        "defaultRoe": { "type": "number" },
+        "footerText": { "type": "string", "maxLength": 300 },
+        "sheetsBridgeUrl": { "type": "string", "maxLength": 500 },
+        "sheetsSpreadsheetUrl": { "type": "string", "maxLength": 500 },
+        "lastSyncAt": { "type": "string", "maxLength": 64 },
+        "catalogVersion": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName",
+        "eyebrowText",
+        "heroTitle",
+        "heroHighlight",
+        "heroSubtitle",
+        "heroImageUrl",
+        "logoImageUrl",
+        "logoOpacity",
+        "defaultRoe",
+        "footerText",
+        "sheetsBridgeUrl",
+        "sheetsSpreadsheetUrl",
+        "lastSyncAt",
+        "catalogVersion",
+        "visibility",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "PortalPort": {
+      "title": "PortalPort",
+      "description": "Shared Mexican maritime port record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "state": { "type": "string", "maxLength": 120 },
+        "coast": { "type": "string", "maxLength": 120 },
+        "authority": { "type": "string", "maxLength": 160 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "state", "coast", "authority", "visibility", "updatedByUid", "updatedAt"]
+    },
+    "PortalTerminal": {
+      "title": "PortalTerminal",
+      "description": "Shared maritime terminal record linked to a port.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "operator": { "type": "string", "maxLength": 160 },
+        "specialty": { "type": "string", "maxLength": 160 },
+        "berths": { "type": "number" },
+        "maxDraftM": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "portId", "code", "name", "operator", "specialty", "berths", "maxDraftM", "notes", "visibility", "updatedByUid", "updatedAt"]
+    },
+    "PortalSubterminal": {
+      "title": "PortalSubterminal",
+      "description": "Shared berth/subterminal record linked to a port and terminal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "terminalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "berthPosition": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "portId", "terminalId", "code", "name", "berthPosition", "notes", "visibility", "updatedByUid", "updatedAt"]
+    },
+    "PortalClsClient": {
+      "title": "PortalClsClient",
+      "description": "Shared CLS shipping line / client directory record (no personal PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 120 },
+        "billingCurrency": { "type": "string", "enum": ["USD", "MXN"] },
+        "isDirect": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "category", "billingCurrency", "isDirect", "notes", "visibility", "updatedByUid", "updatedAt"]
+    },
+    "PortalTariff": {
+      "title": "PortalTariff",
+      "description": "Shared port, agency, husbandry, crew change, or CLS tariff record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portId": { "type": "string", "maxLength": 128 },
+        "terminalId": { "type": "string", "maxLength": 128 },
+        "subterminalId": { "type": "string", "maxLength": 128 },
+        "clsClientId": { "type": "string", "maxLength": 128 },
+        "tariffCategory": { "type": "string", "enum": ["port", "cls"] },
+        "chapter": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "code": { "type": "string", "maxLength": 64 },
+        "optic": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "conceptEs": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "conceptEn": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "cargoService": { "type": "string", "maxLength": 160 },
+        "unitBase": { "type": "string", "maxLength": 160 },
+        "formulaExpr": { "type": "string", "maxLength": 300 },
+        "conditionNote": { "type": "string", "maxLength": 600 },
+        "currency": { "type": "string", "enum": ["MXN", "USD"] },
+        "rateAmount": { "type": "number" },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "validUntil": { "type": "string", "maxLength": 32 },
+        "operatorRef": { "type": "string", "maxLength": 160 },
+        "isPublic": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "portId",
+        "terminalId",
+        "subterminalId",
+        "clsClientId",
+        "tariffCategory",
+        "chapter",
+        "code",
+        "optic",
+        "description",
+        "conceptEs",
+        "conceptEn",
+        "cargoService",
+        "unitBase",
+        "formulaExpr",
+        "conditionNote",
+        "currency",
+        "rateAmount",
+        "effectiveDate",
+        "validUntil",
+        "operatorRef",
+        "isPublic",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "PortalSurcharge": {
+      "title": "PortalSurcharge",
+      "description": "Shared maritime tariff surcharge rule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portId": { "type": "string", "maxLength": 128 },
+        "terminalId": { "type": "string", "maxLength": 128 },
+        "clsClientId": { "type": "string", "maxLength": 128 },
+        "cargoService": { "type": "string", "maxLength": 160 },
+        "nameEs": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "surchargeType": { "type": "string", "enum": ["percentage", "fixed"] },
+        "value": { "type": "number" },
+        "currency": { "type": "string", "enum": ["MXN", "USD"] },
+        "triggerCondition": { "type": "string", "maxLength": 300 },
+        "appliesTo": { "type": "string", "enum": ["cls", "port", "both"] },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "portId", "terminalId", "clsClientId", "cargoService", "nameEs", "nameEn", "surchargeType", "value", "currency", "triggerCondition", "appliesTo", "visibility", "updatedByUid", "updatedAt"]
+    },
+    "PortalPdaOpsRate": {
+      "title": "PortalPdaOpsRate",
+      "description": "Shared operational cargo rate by port, terminal, product, and purpose for PDA calculation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "portName": { "type": "string", "maxLength": 160 },
+        "terminalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "terminalName": { "type": "string", "maxLength": 160 },
+        "product": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "vesselType": { "type": "string", "maxLength": 120 },
+        "purpose": { "type": "string", "maxLength": 64 },
+        "opsRate": { "type": "number" },
+        "opsRateUnit": { "type": "string", "maxLength": 64 },
+        "quantityUnit": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "portId", "portName", "terminalId", "terminalName", "product", "vesselType", "purpose", "opsRate", "opsRateUnit", "quantityUnit", "notes", "visibility", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -112,6 +331,38 @@
     "/portal_access_config/{configId}": {
       "schema": { "$ref": "#/entities/PortalAccessConfig" },
       "description": "Administrator-managed shareable URL settings (document id: default)."
+    },
+    "/portal_catalog_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/PortalCatalogMeta" },
+      "description": "Shared cloud portal settings and monotonic catalogVersion (document id: default)."
+    },
+    "/portal_ports/{portId}": {
+      "schema": { "$ref": "#/entities/PortalPort" },
+      "description": "Shared cloud ports catalog."
+    },
+    "/portal_terminals/{terminalId}": {
+      "schema": { "$ref": "#/entities/PortalTerminal" },
+      "description": "Shared cloud terminals catalog."
+    },
+    "/portal_subterminals/{subterminalId}": {
+      "schema": { "$ref": "#/entities/PortalSubterminal" },
+      "description": "Shared cloud subterminals catalog."
+    },
+    "/portal_cls_clients/{clsId}": {
+      "schema": { "$ref": "#/entities/PortalClsClient" },
+      "description": "Shared cloud CLS clients directory."
+    },
+    "/portal_tariffs/{tariffId}": {
+      "schema": { "$ref": "#/entities/PortalTariff" },
+      "description": "Shared cloud tariffs catalog (Port, Agency, Husbandry, Crew Change, and CLS)."
+    },
+    "/portal_surcharges/{surchargeId}": {
+      "schema": { "$ref": "#/entities/PortalSurcharge" },
+      "description": "Shared cloud surcharges catalog."
+    },
+    "/portal_pda_ops_rates/{rateId}": {
+      "schema": { "$ref": "#/entities/PortalPdaOpsRate" },
+      "description": "Shared cloud PDA operational rates by port/terminal/product."
     }
   }
 }

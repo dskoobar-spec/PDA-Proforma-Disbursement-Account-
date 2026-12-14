@@ -1356,4 +1356,64 @@ export const staticStore = {
     db.pdaOpsRates = db.pdaOpsRates.filter((r) => r.id !== id);
     saveDb(db);
   },
+
+  exportCatalogSnapshot(): {
+    settings: PortalSettings;
+    ports: PortRecord[];
+    terminals: TerminalRecord[];
+    subterminals: SubterminalRecord[];
+    clsClients: ClsClientRecord[];
+    tariffs: TariffRecord[];
+    surcharges: SurchargeRecord[];
+    pdaOpsRates: PdaOpsRateRecord[];
+  } {
+    const db = loadDb();
+    return {
+      settings: { ...db.settings },
+      ports: [...db.ports],
+      terminals: [...db.terminals],
+      subterminals: [...db.subterminals],
+      clsClients: [...db.clsClients],
+      tariffs: [...db.tariffs],
+      surcharges: [...db.surcharges],
+      pdaOpsRates: [...db.pdaOpsRates],
+    };
+  },
+
+  applyCloudSnapshot(snapshot: {
+    settings: PortalSettings;
+    ports: PortRecord[];
+    terminals: TerminalRecord[];
+    subterminals: SubterminalRecord[];
+    clsClients: ClsClientRecord[];
+    tariffs: TariffRecord[];
+    surcharges: SurchargeRecord[];
+    pdaOpsRates: PdaOpsRateRecord[];
+  }): void {
+    const current = loadDb();
+    const hasDirectCls = snapshot.clsClients.some((c) => c.id === 'cls-direct' || c.isDirect);
+    const directFallback = current.clsClients.find((c) => c.id === 'cls-direct') ?? {
+      id: 'cls-direct',
+      code: 'DIRECTO',
+      name: 'Atención Directa (Sin acuerdo CLS · Tarifa Estándar ISS)',
+      category: 'Directo / Spot',
+      contactEmail: 'ops.mexico@iss-shipping.com',
+      billingCurrency: 'USD' as const,
+      isDirect: true,
+      notes: 'Tarifas estándar ISS para atención directa sin acuerdo CLS.',
+      updatedAt: new Date().toISOString(),
+    };
+    const nextDb: StaticPortalDb = {
+      ...current,
+      settings: { ...current.settings, ...snapshot.settings },
+      ports: snapshot.ports,
+      terminals: snapshot.terminals,
+      subterminals: snapshot.subterminals,
+      clsClients: hasDirectCls ? snapshot.clsClients : [directFallback, ...snapshot.clsClients],
+      tariffs: snapshot.tariffs,
+      surcharges: snapshot.surcharges,
+      pdaOpsRates: snapshot.pdaOpsRates,
+    };
+    saveDb(nextDb);
+  },
 };

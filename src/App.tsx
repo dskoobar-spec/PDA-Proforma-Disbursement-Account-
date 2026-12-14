@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { AccessGateOverlay } from './components/AccessGateOverlay';
 import { AdminWorkspaceTab } from './components/AdminWorkspaceTab';
@@ -26,12 +26,16 @@ import {
   deleteAgreement,
   deletePdaRecord,
   deleteTariff,
+  ensureCloudCatalogHydrated,
   fetchAgreements,
   fetchBootstrap,
   fetchPdaConfig,
   fetchPdaOpsRates,
   fetchPdaRecords,
   fetchTariffs,
+  getLastCloudCatalogVersion,
+  isStaticHostingMode,
+  publishCurrentCatalogToCloud,
   toggleAgreementVisibility,
 } from './lib/api';
 import {
@@ -41,6 +45,7 @@ import {
   resolveUserCloudRole,
   testFirestoreConnection,
 } from './lib/firebaseAccess';
+import { subscribeCloudCatalogVersion } from './lib/firebaseCatalog';
 import {
   signInWithGoogleAccount,
   signOutGoogleWorkspace,
@@ -299,6 +304,76 @@ export default function App() {
       unsubscribe();
     };
   }, [requestedView]);
+
+  const maxAuthorizedRoleRef = useRef<AccessRole>(maxAuthorizedRole);
+  maxAuthorizedRoleRef.current = maxAuthorizedRole;
+  const lastAuthHydrationKeyRef = useRef<string | null>(null);
+  const autoPublishedCloudRef = useRef(false);
+
+  // Re-hydrate shared cloud catalog with private tariffs once an authorized user/admin signs in
+  useEffect(() => {
+    if (loading || !authReady || checkingAccess || maxAuthorizedRole === 'public') return;
+    if (!isStaticHostingMode()) return;
+    const key = `${authUser?.uid || 'anon'}:${maxAuthorizedRole}`;
+    if (lastAuthHydrationKeyRef.current === key) return;
+    lastAuthHydrationKeyRef.current = key;
+
+    let cancelled = false;
+    void ensureCloudCatalogHydrated(true, true).then(() => {
+      if (!cancelled) {
+        void loadAllData();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, authReady, checkingAccess, maxAuthorizedRole, authUser?.uid, loadAllData]);
+
+  // Live real-time cloud catalog updates: whenever Admin uploads/edits tariffs, all users refresh automatically
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeCloudCatalogVersion((cloudVersion) => {
+      if (!active || !isStaticHostingMode()) return;
+      const currentVersion = getLastCloudCatalogVersion() ?? 0;
+      if (cloudVersion > currentVersion) {
+        const includePrivate = maxAuthorizedRoleRef.current !== 'public';
+        void ensureCloudCatalogHydrated(includePrivate, true).then(() => {
+          if (active) {
+            void loadAllData();
+          }
+        });
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [loadAllData]);
+
+  // One-time automatic migration: if Admin already loaded tariffs locally before cloud sync existed, publish them once
+  useEffect(() => {
+    if (loading || role !== 'admin' || !authUser?.emailVerified) return;
+    if (!isStaticHostingMode() || autoPublishedCloudRef.current) return;
+    if (getLastCloudCatalogVersion() !== 0) return;
+
+    const hasCustomLocalCatalog =
+      Boolean(settings.lastSyncAt) ||
+      clsClients.some((c) => !c.isDirect) ||
+      tariffs.some((t) => t.tariffCategory === 'cls');
+    if (!hasCustomLocalCatalog) return;
+
+    autoPublishedCloudRef.current = true;
+    void publishCurrentCatalogToCloud()
+      .then((res) => {
+        showToast(
+          `Tarifario publicado automáticamente en la nube (${res.tariffCount} tarifas disponibles para todos los usuarios).`
+        );
+      })
+      .catch((err) => {
+        console.warn('Auto cloud publish skipped:', err);
+        autoPublishedCloudRef.current = false;
+      });
+  }, [loading, role, authUser?.emailVerified, settings.lastSyncAt, clsClients, tariffs, showToast]);
 
   const isLockedPublicLink = requestedView === 'public';
 
