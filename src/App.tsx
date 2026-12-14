@@ -1,0 +1,748 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminWorkspaceTab } from './components/AdminWorkspaceTab';
+import { AgreementsSection } from './components/AgreementsSection';
+import { ClsTariffsTab } from './components/ClsTariffsTab';
+import { GoogleSheetsConnectModal } from './components/GoogleSheetsConnectModal';
+import { HeroBanner } from './components/HeroBanner';
+import { PdaCalculatorTab } from './components/PdaCalculatorTab';
+import { PdaControlTab } from './components/PdaControlTab';
+import { PdfPreviewModal } from './components/PdfPreviewModal';
+import { PortTariffsTab } from './components/PortTariffsTab';
+import {
+  classifyDedicatedService,
+  ServiceTariffsTab,
+  type DedicatedServiceKind,
+} from './components/ServiceTariffsTab';
+import {
+  TariffEditorModal,
+  type EditorModalMode,
+} from './components/TariffEditorModal';
+import { TopBar } from './components/TopBar';
+import { UploadAgreementModal } from './components/UploadAgreementModal';
+import { WorkbookTabsBar } from './components/WorkbookTabsBar';
+import {
+  deleteAgreement,
+  deletePdaRecord,
+  deleteTariff,
+  fetchAgreements,
+  fetchBootstrap,
+  fetchPdaConfig,
+  fetchPdaOpsRates,
+  fetchPdaRecords,
+  fetchTariffs,
+  toggleAgreementVisibility,
+} from './lib/api';
+import type { PdaOpsRateRecord, PdaSavedRecord, PdaWorkspaceConfig } from './lib/pdaTypes';
+import {
+  DEFAULT_VESSEL_VARS,
+  filterAgreements,
+  filterPortTariffs,
+  generateCsvContent,
+} from './lib/tariffLogic';
+import type {
+  AccessRole,
+  AgreementRecord,
+  ClsClientRecord,
+  DirectorySummary,
+  FilterState,
+  LanguageMode,
+  PortalSettings,
+  PortRecord,
+  SubterminalRecord,
+  TariffCategory,
+  TariffRecord,
+  TerminalRecord,
+  ViewMode,
+  WorkbookTab,
+} from './lib/types';
+
+const DEFAULT_SETTINGS: PortalSettings = {
+  brandName: 'ISS Port Tariff Black Label',
+  eyebrowText: 'ISS Marine Services Mexico · Inteligencia de costos marítimos',
+  heroTitle: 'Tarifario Portuario,',
+  heroHighlight: 'Servicios Portuarios y Acuerdos CLS',
+  heroSubtitle:
+    'Consulte tarifas oficiales por puerto, terminal y subterminal separadas de Agenciamiento, Husbandry Services, Crew Change y acuerdos CLS.',
+  heroImageUrl: '/assets/hero_maritime_terminal.jpg',
+  logoImageUrl: '/assets/inchcape_logo.png',
+  logoOpacity: 0.9,
+  defaultRoe: 19.5,
+  footerText:
+    'ISS Marine Services Mexico · Port Tariff Black Label · Tarifas sujetas a vigencia oficial y ROE aplicable',
+  sheetsBridgeUrl: '',
+  sheetsSpreadsheetUrl: '',
+  lastSyncAt: null,
+};
+
+const EMPTY_SUMMARY: DirectorySummary = {
+  totalPorts: 0,
+  totalTerminals: 0,
+  totalSubterminals: 0,
+  totalPortTariffs: 0,
+  totalClsClients: 0,
+  totalClsTariffs: 0,
+  totalSurcharges: 0,
+  publicAgreements: 0,
+};
+
+export default function App() {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [ports, setPorts] = useState<PortRecord[]>([]);
+  const [terminals, setTerminals] = useState<TerminalRecord[]>([]);
+  const [subterminals, setSubterminals] = useState<SubterminalRecord[]>([]);
+  const [clsClients, setClsClients] = useState<ClsClientRecord[]>([]);
+  const [cargoServices, setCargoServices] = useState<string[]>([]);
+  const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
+  const [summary, setSummary] = useState<DirectorySummary>(EMPTY_SUMMARY);
+
+  const [tariffs, setTariffs] = useState<TariffRecord[]>([]);
+  const [agreements, setAgreements] = useState<AgreementRecord[]>([]);
+  const [pdaConfig, setPdaConfig] = useState<PdaWorkspaceConfig | null>(null);
+  const [pdaRecords, setPdaRecords] = useState<PdaSavedRecord[]>([]);
+  const [pdaOpsRates, setPdaOpsRates] = useState<PdaOpsRateRecord[]>([]);
+  const [recordToLoadInCalc, setRecordToLoadInCalc] = useState<PdaSavedRecord | null>(null);
+
+  const [language, setLanguage] = useState<LanguageMode>('es');
+  const [role, setRole] = useState<AccessRole>('public');
+  const [activeTab, setActiveTab] = useState<WorkbookTab>('port_tariffs');
+  const [viewMode, setViewMode] = useState<ViewMode>('ledger');
+
+  const [filters, setFilters] = useState<FilterState>({
+    portId: 'coatzacoalcos',
+    terminalId: 'all',
+    subterminalId: 'all',
+    chapter: 'all',
+    clsClientId: 'all',
+    cargoService: 'all',
+    includeGeneralFederal: true,
+    searchQuery: '',
+    roe: 19.5,
+  });
+
+  // Modals State
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState<EditorModalMode>('tariff');
+  const [editorCategory, setEditorCategory] = useState<TariffCategory>('port');
+  const [editorClsId, setEditorClsId] = useState<string>('cls-direct');
+  const [editorChapter, setEditorChapter] = useState<string | undefined>(undefined);
+  const [editorCargoService, setEditorCargoService] = useState<string | undefined>(undefined);
+  const [editorConcept, setEditorConcept] = useState<string | undefined>(undefined);
+  const [editingTariff, setEditingTariff] = useState<TariffRecord | null>(null);
+
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadDefaultClsId, setUploadDefaultClsId] = useState<string | undefined>(undefined);
+
+  const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
+  const [previewAgreement, setPreviewAgreement] = useState<AgreementRecord | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  }, []);
+
+  const loadAllData = useCallback(async () => {
+    try {
+      setLoadError(null);
+      const [boot, allTariffs, allAgreements, remotePdaCfg, remotePdaRecs, remoteOpsRates] =
+        await Promise.all([
+          fetchBootstrap(),
+          fetchTariffs(true),
+          fetchAgreements(false),
+          fetchPdaConfig().catch(() => null),
+          fetchPdaRecords().catch(() => [] as PdaSavedRecord[]),
+          fetchPdaOpsRates().catch(() => [] as PdaOpsRateRecord[]),
+        ]);
+      setPorts(boot.ports);
+      setTerminals(boot.terminals);
+      setSubterminals(boot.subterminals);
+      setClsClients(boot.clsClients);
+      setCargoServices(boot.cargoServices);
+      setSettings(boot.settings);
+      setSummary(boot.summary);
+      setTariffs(allTariffs);
+      setAgreements(allAgreements);
+      setPdaConfig(remotePdaCfg);
+      setPdaRecords(remotePdaRecs);
+      setPdaOpsRates(remoteOpsRates);
+
+      setFilters((prev) => {
+        const hasPort =
+          prev.portId === 'all' || boot.ports.some((p) => p.id === prev.portId);
+        return {
+          ...prev,
+          portId: hasPort ? prev.portId : boot.ports[0]?.id ?? 'all',
+          roe: boot.settings.defaultRoe || prev.roe,
+        };
+      });
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Error al cargar el tarifario.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAllData();
+  }, [loadAllData]);
+
+  function handleRoleChange(nextRole: AccessRole) {
+    setRole(nextRole);
+    if (nextRole !== 'admin' && activeTab === 'admin') {
+      setActiveTab('port_tariffs');
+    } else if (
+      nextRole === 'public' &&
+      (activeTab === 'pda_calculator' || activeTab === 'pda_control')
+    ) {
+      setActiveTab('port_tariffs');
+    }
+  }
+
+  // Partition tariffs cleanly into workbook sheets
+  const allPortTariffs = useMemo(
+    () => tariffs.filter((t) => t.tariffCategory === 'port'),
+    [tariffs]
+  );
+
+  const directServiceTariffs = useMemo(
+    () => tariffs.filter((t) => t.tariffCategory === 'cls' && t.clsClientId === 'cls-direct'),
+    [tariffs]
+  );
+
+  const agencyTariffs = useMemo(
+    () => directServiceTariffs.filter((t) => classifyDedicatedService(t) === 'agency'),
+    [directServiceTariffs]
+  );
+
+  const husbandryTariffs = useMemo(
+    () => directServiceTariffs.filter((t) => classifyDedicatedService(t) === 'husbandry'),
+    [directServiceTariffs]
+  );
+
+  const crewChangeTariffs = useMemo(
+    () => directServiceTariffs.filter((t) => classifyDedicatedService(t) === 'crew_change'),
+    [directServiceTariffs]
+  );
+
+  const clsOnlyTariffs = useMemo(
+    () => tariffs.filter((t) => t.tariffCategory === 'cls' && t.clsClientId !== 'cls-direct'),
+    [tariffs]
+  );
+
+  const filteredPortTariffs = useMemo(
+    () => filterPortTariffs(tariffs, filters),
+    [tariffs, filters]
+  );
+
+  const filteredAgreements = useMemo(
+    () =>
+      filterAgreements(
+        agreements,
+        { clsClientId: filters.clsClientId, searchQuery: '' },
+        role !== 'admin'
+      ),
+    [agreements, filters.clsClientId, role]
+  );
+
+  const tabCounts = useMemo(
+    () => ({
+      portTariffs: allPortTariffs.length,
+      agency: agencyTariffs.length,
+      husbandry: husbandryTariffs.length,
+      crewChange: crewChangeTariffs.length,
+      clsTariffs: clsOnlyTariffs.length,
+      agreements: filteredAgreements.length,
+      pdaRecords: pdaRecords.length,
+    }),
+    [
+      allPortTariffs.length,
+      agencyTariffs.length,
+      husbandryTariffs.length,
+      crewChangeTariffs.length,
+      clsOnlyTariffs.length,
+      filteredAgreements.length,
+      pdaRecords.length,
+    ]
+  );
+
+  function handleExportCsv() {
+    let rows = filteredPortTariffs;
+    if (activeTab === 'agency') rows = agencyTariffs;
+    else if (activeTab === 'husbandry') rows = husbandryTariffs;
+    else if (activeTab === 'crew_change') rows = crewChangeTariffs;
+    else if (activeTab === 'cls_tariffs') rows = clsOnlyTariffs;
+
+    const csv = generateCsvContent(rows, filters.roe);
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tarifario_iss_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`CSV exportado (${rows.length} tarifas).`);
+  }
+
+  function openAddServiceTariff(
+    kind: DedicatedServiceKind,
+    preset?: { chapter?: string; concept?: string }
+  ) {
+    setEditingTariff(null);
+    setEditorMode('tariff');
+    setEditorCategory('cls');
+    setEditorClsId('cls-direct');
+    setEditorConcept(preset?.concept);
+    if (kind === 'agency') {
+      setEditorChapter(preset?.chapter || 'Agency Fee');
+      setEditorCargoService('Agenciamiento (Agency Fee)');
+    } else if (kind === 'husbandry') {
+      setEditorChapter(preset?.chapter || 'Husbandry Services');
+      setEditorCargoService('Husbandry Services');
+    } else {
+      setEditorChapter(preset?.chapter || 'Crew Change Services');
+      setEditorCargoService('Crew Change Services');
+    }
+    setEditorOpen(true);
+  }
+
+  function handleQuickAddTariff() {
+    if (activeTab === 'agency' || activeTab === 'husbandry' || activeTab === 'crew_change') {
+      openAddServiceTariff(activeTab);
+      return;
+    }
+    setEditingTariff(null);
+    setEditorMode('tariff');
+    setEditorCategory(activeTab === 'cls_tariffs' ? 'cls' : 'port');
+    setEditorClsId(filters.clsClientId !== 'all' ? filters.clsClientId : 'cls-direct');
+    setEditorChapter(undefined);
+    setEditorCargoService(undefined);
+    setEditorConcept(undefined);
+    setEditorOpen(true);
+  }
+
+  async function handleDeleteTariff(tariff: TariffRecord) {
+    if (role !== 'admin') return;
+    try {
+      const res = await deleteTariff(tariff.id);
+      setTariffs((prev) => prev.filter((t) => t.id !== tariff.id));
+      setSummary(res.summary);
+      showToast('Tarifa eliminada.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo eliminar.');
+    }
+  }
+
+  async function handleToggleAgreement(agreement: AgreementRecord) {
+    if (role !== 'admin') return;
+    try {
+      const res = await toggleAgreementVisibility(agreement.id, !agreement.isPublic);
+      setAgreements((prev) => prev.map((a) => (a.id === agreement.id ? res.agreement : a)));
+      setSummary(res.summary);
+      showToast(
+        res.agreement.isPublic
+          ? 'Acuerdo visible en Vista Pública.'
+          : 'Acuerdo oculto de Vista Pública.'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Error al actualizar acuerdo.');
+    }
+  }
+
+  async function handleDeleteAgreement(agreement: AgreementRecord) {
+    if (role !== 'admin') return;
+    try {
+      const res = await deleteAgreement(agreement.id);
+      setAgreements((prev) => prev.filter((a) => a.id !== agreement.id));
+      setSummary(res.summary);
+      showToast('Acuerdo CLS eliminado.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Error al eliminar acuerdo.');
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#070B10] text-[#F1F5F9] selection:bg-[#C6A15B]/30 selection:text-white flex flex-col">
+      <TopBar
+        brandName={settings.brandName}
+        role={role}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onRoleChange={handleRoleChange}
+      />
+
+      <HeroBanner
+        settings={settings}
+        summary={summary}
+        language={language}
+        onLanguageChange={setLanguage}
+      />
+
+      <WorkbookTabsBar
+        activeTab={activeTab}
+        role={role}
+        counts={tabCounts}
+        onSelectTab={setActiveTab}
+        onQuickAddTariff={handleQuickAddTariff}
+        onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+      />
+
+      <main className="flex-1 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 py-8">
+        {loading ? (
+          <div className="py-20 text-center text-sm text-[#8FA0B5]">
+            Cargando hojas del tarifario marítimo...
+          </div>
+        ) : loadError ? (
+          <div className="mx-auto max-w-xl py-16 text-center space-y-4">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-6 text-sm text-rose-200">
+              {loadError}
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadAllData()}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#C6A15B] text-[#070B10] cursor-pointer"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* HOJA 1: GASTOS PORTUARIOS (ORDEN MARÍTIMO OFICIAL + FICHAS + MATRIZ) */}
+            {activeTab === 'port_tariffs' && (
+              <PortTariffsTab
+                ports={ports}
+                terminals={terminals}
+                subterminals={subterminals}
+                allPortTariffs={allPortTariffs}
+                filteredTariffs={filteredPortTariffs}
+                filters={filters}
+                language={language}
+                viewMode={viewMode}
+                role={role}
+                onFilterChange={(patch) => {
+                  setFilters((prev) => ({ ...prev, ...patch }));
+                }}
+                onResetFilters={() =>
+                  setFilters({
+                    portId: 'coatzacoalcos',
+                    terminalId: 'all',
+                    subterminalId: 'all',
+                    chapter: 'all',
+                    clsClientId: 'all',
+                    cargoService: 'all',
+                    includeGeneralFederal: true,
+                    searchQuery: '',
+                    roe: settings.defaultRoe || 19.5,
+                  })
+                }
+                onViewModeChange={setViewMode}
+                onExportCsv={handleExportCsv}
+                onEditTariff={(t) => {
+                  setEditingTariff(t);
+                  setEditorMode('tariff');
+                  setEditorCategory('port');
+                  setEditorChapter(undefined);
+                  setEditorCargoService(undefined);
+                  setEditorOpen(true);
+                }}
+                onDeleteTariff={(t) => void handleDeleteTariff(t)}
+              />
+            )}
+
+            {/* HOJA 2: AGENCIAMIENTO */}
+            {activeTab === 'agency' && (
+              <ServiceTariffsTab
+                kind="agency"
+                tariffs={agencyTariffs}
+                roe={filters.roe}
+                language={language}
+                role={role}
+                onEditTariff={(t) => {
+                  setEditingTariff(t);
+                  setEditorMode('tariff');
+                  setEditorCategory('cls');
+                  setEditorOpen(true);
+                }}
+                onDeleteTariff={(t) => void handleDeleteTariff(t)}
+                onAddServiceTariff={openAddServiceTariff}
+                onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+              />
+            )}
+
+            {/* HOJA 3: HUSBANDRY SERVICES */}
+            {activeTab === 'husbandry' && (
+              <ServiceTariffsTab
+                kind="husbandry"
+                tariffs={husbandryTariffs}
+                roe={filters.roe}
+                language={language}
+                role={role}
+                onEditTariff={(t) => {
+                  setEditingTariff(t);
+                  setEditorMode('tariff');
+                  setEditorCategory('cls');
+                  setEditorOpen(true);
+                }}
+                onDeleteTariff={(t) => void handleDeleteTariff(t)}
+                onAddServiceTariff={openAddServiceTariff}
+                onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+              />
+            )}
+
+            {/* HOJA 4: CREW CHANGE SERVICES */}
+            {activeTab === 'crew_change' && (
+              <ServiceTariffsTab
+                kind="crew_change"
+                tariffs={crewChangeTariffs}
+                roe={filters.roe}
+                language={language}
+                role={role}
+                onEditTariff={(t) => {
+                  setEditingTariff(t);
+                  setEditorMode('tariff');
+                  setEditorCategory('cls');
+                  setEditorOpen(true);
+                }}
+                onDeleteTariff={(t) => void handleDeleteTariff(t)}
+                onAddServiceTariff={openAddServiceTariff}
+                onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+              />
+            )}
+
+            {/* HOJA 5: TARIFAS CLS (SOLO CLS REALES REGISTRADOS O IMPORTADOS) */}
+            {activeTab === 'cls_tariffs' && (
+              <ClsTariffsTab
+                clsClients={clsClients}
+                clsTariffs={clsOnlyTariffs}
+                agreements={agreements}
+                selectedClsId={filters.clsClientId}
+                roe={filters.roe}
+                language={language}
+                role={role}
+                onSelectCls={(clsId) => setFilters((prev) => ({ ...prev, clsClientId: clsId }))}
+                onEditTariff={(t) => {
+                  setEditingTariff(t);
+                  setEditorMode('tariff');
+                  setEditorCategory('cls');
+                  setEditorOpen(true);
+                }}
+                onDeleteTariff={(t) => void handleDeleteTariff(t)}
+                onAddClsTariff={(clsId, preset) => {
+                  setEditingTariff(null);
+                  setEditorMode('tariff');
+                  setEditorCategory('cls');
+                  setEditorClsId(clsId);
+                  setEditorChapter(preset?.chapter ?? 'Agenciamiento');
+                  setEditorCargoService(preset?.cargoService ?? 'Agenciamiento (Agency Fee)');
+                  setEditorConcept(preset?.concept);
+                  setEditorOpen(true);
+                }}
+                onUploadAgreementForCls={(clsId) => {
+                  setUploadDefaultClsId(clsId);
+                  setUploadOpen(true);
+                }}
+                onPreviewAgreement={setPreviewAgreement}
+                onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+                onOpenManageCls={() => setActiveTab('admin')}
+              />
+            )}
+
+            {/* HOJA 6: ACUERDOS CLS (DESCARGA PÚBLICA) */}
+            {activeTab === 'agreements' && (
+              <AgreementsSection
+                agreements={filteredAgreements}
+                role={role}
+                onOpenUpload={() => {
+                  setUploadDefaultClsId(
+                    filters.clsClientId !== 'all' && filters.clsClientId !== 'cls-direct'
+                      ? filters.clsClientId
+                      : undefined
+                  );
+                  setUploadOpen(true);
+                }}
+                onPreview={setPreviewAgreement}
+                onTogglePublic={(a) => void handleToggleAgreement(a)}
+                onDelete={(a) => void handleDeleteAgreement(a)}
+              />
+            )}
+
+            {/* HOJA 7 (USUARIO Y ADMINISTRADOR): CALCULADORA PDA */}
+            {activeTab === 'pda_calculator' && role !== 'public' && (
+              <PdaCalculatorTab
+                role={role}
+                ports={ports}
+                terminals={terminals}
+                clsClients={clsClients}
+                allTariffs={tariffs}
+                settings={settings}
+                defaultRoe={filters.roe}
+                pdaConfig={pdaConfig}
+                savedRecords={pdaRecords}
+                opsRates={pdaOpsRates}
+                recordToLoad={recordToLoadInCalc}
+                onRecordLoaded={() => setRecordToLoadInCalc(null)}
+                onPdaConfigChanged={setPdaConfig}
+                onPdaRecordAdded={(rec) => setPdaRecords((prev) => [rec, ...prev])}
+                onPdaRecordUpdated={(rec) =>
+                  setPdaRecords((prev) => prev.map((r) => (r.id === rec.id ? rec : r)))
+                }
+                onPdaRecordDeleted={(id) =>
+                  setPdaRecords((prev) => prev.filter((r) => r.id !== id))
+                }
+                onOpsRateUpserted={(rate) =>
+                  setPdaOpsRates((prev) => {
+                    const exists = prev.some((r) => r.id === rate.id);
+                    return exists
+                      ? prev.map((r) => (r.id === rate.id ? rate : r))
+                      : [rate, ...prev];
+                  })
+                }
+                onOpsRateDeleted={(id) =>
+                  setPdaOpsRates((prev) => prev.filter((r) => r.id !== id))
+                }
+                onMasterSheetUrlSaved={setSettings}
+                onOpenPdaControl={() => setActiveTab('pda_control')}
+                onNotify={showToast}
+              />
+            )}
+
+            {/* HOJA 8 (USUARIO Y ADMINISTRADOR): CONTROL DE PDA */}
+            {activeTab === 'pda_control' && role !== 'public' && (
+              <PdaControlTab
+                role={role}
+                records={pdaRecords}
+                ports={ports}
+                terminals={terminals}
+                pdaConfig={pdaConfig}
+                settings={settings}
+                onLoadInCalculator={(rec) => {
+                  setRecordToLoadInCalc(rec);
+                  setActiveTab('pda_calculator');
+                  showToast(`Cargada PDA "${rec.vesselName} · ${rec.product}" en Calculadora.`);
+                }}
+                onNewPda={() => {
+                  setRecordToLoadInCalc(null);
+                  setActiveTab('pda_calculator');
+                }}
+                onDeleteRecord={async (id) => {
+                  try {
+                    await deletePdaRecord(id, role);
+                    setPdaRecords((prev) => prev.filter((r) => r.id !== id));
+                    showToast('PDA eliminada del Control de PDA.');
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'No se pudo eliminar.');
+                  }
+                }}
+                onNotify={showToast}
+              />
+            )}
+
+            {/* HOJA 9 (SOLO ADMINISTRADOR): PANEL COMPLETO DE ADMINISTRACIÓN */}
+            {activeTab === 'admin' && role === 'admin' && (
+              <AdminWorkspaceTab
+                ports={ports}
+                terminals={terminals}
+                subterminals={subterminals}
+                clsClients={clsClients}
+                settings={settings}
+                onSettingsUpdated={(updated) => {
+                  setSettings(updated);
+                  if (updated.defaultRoe) {
+                    setFilters((prev) => ({ ...prev, roe: updated.defaultRoe }));
+                  }
+                }}
+                onDataReloaded={loadAllData}
+                onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <footer className="border-t border-white/10 bg-[#05080C] py-6 mt-8 print:hidden">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#8FA0B5]">
+          <div>{settings.footerText}</div>
+          <div className="font-mono text-[11px] text-[#64748B]">
+            ROE {filters.roe.toFixed(2)} · {summary.totalPorts} puertos · {summary.totalClsClients} CLS
+          </div>
+        </div>
+      </footer>
+
+      {/* Focused Modals */}
+      <TariffEditorModal
+        open={editorOpen}
+        mode={editorMode}
+        role={role}
+        editingTariff={editingTariff}
+        defaultCategory={editorCategory}
+        defaultPortId={filters.portId}
+        defaultClsId={editorClsId}
+        defaultChapter={editorChapter}
+        defaultCargoService={editorCargoService}
+        defaultConcept={editorConcept}
+        ports={ports}
+        terminals={terminals}
+        subterminals={subterminals}
+        clsClients={clsClients}
+        cargoServices={cargoServices}
+        vesselVars={DEFAULT_VESSEL_VARS}
+        onClose={() => setEditorOpen(false)}
+        onTariffSaved={(saved, newSummary, isEdit) => {
+          setTariffs((prev) =>
+            isEdit ? prev.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...prev]
+          );
+          setSummary(newSummary);
+          showToast(isEdit ? 'Tarifa actualizada.' : 'Tarifa registrada.');
+        }}
+        onSurchargeCreated={() => {}}
+        onHierarchyChanged={loadAllData}
+      />
+
+      <UploadAgreementModal
+        open={uploadOpen}
+        clsClients={clsClients}
+        ports={ports}
+        cargoServices={cargoServices}
+        defaultClsClientId={uploadDefaultClsId}
+        onClose={() => setUploadOpen(false)}
+        onUploaded={(agr, newSummary) => {
+          setAgreements((prev) => [agr, ...prev]);
+          setSummary(newSummary);
+          showToast(`Acuerdo CLS "${agr.title}" publicado.`);
+        }}
+      />
+
+      <GoogleSheetsConnectModal
+        open={sheetsModalOpen}
+        defaultSpreadsheetUrl={settings.sheetsSpreadsheetUrl}
+        allTariffs={tariffs}
+        clsClients={clsClients}
+        pdaRecords={pdaRecords}
+        opsRates={pdaOpsRates}
+        onClose={() => setSheetsModalOpen(false)}
+        onImported={async (msg) => {
+          await loadAllData();
+          showToast(msg);
+        }}
+        onMasterSheetUrlSaved={setSettings}
+      />
+
+      <PdfPreviewModal
+        agreement={previewAgreement}
+        onClose={() => setPreviewAgreement(null)}
+      />
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 rounded-xl border border-[#C6A15B]/40 bg-[#0F1824] px-4 py-3 text-xs font-medium text-white shadow-2xl print:hidden"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

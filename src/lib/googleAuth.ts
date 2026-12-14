@@ -1,0 +1,106 @@
+import { getApp, getApps, initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import firebaseConfigJson from '../../firebase-applet-config.json';
+
+export const WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/drive',
+] as const;
+
+const firebaseConfig = {
+  ...firebaseConfigJson,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfigJson.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigJson.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfigJson.projectId,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigJson.storageBucket,
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigJson.messagingSenderId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfigJson.appId,
+};
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+// Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
+let cachedAccessToken: string | null = null;
+let cachedTokenExpiresAt = 0;
+
+onAuthStateChanged(auth, (user) => {
+  if (!user) {
+    cachedAccessToken = null;
+    cachedTokenExpiresAt = 0;
+  }
+});
+
+export interface GoogleWorkspaceSession {
+  user: User;
+  accessToken: string;
+}
+
+export function getCurrentFirebaseUser(): User | null {
+  return auth.currentUser;
+}
+
+export function getCachedGoogleAccessToken(): string | null {
+  if (!cachedAccessToken) return null;
+  if (Date.now() >= cachedTokenExpiresAt) {
+    cachedAccessToken = null;
+    cachedTokenExpiresAt = 0;
+    return null;
+  }
+  return cachedAccessToken;
+}
+
+export function clearCachedGoogleAccessToken(): void {
+  cachedAccessToken = null;
+  cachedTokenExpiresAt = 0;
+}
+
+export function subscribeGoogleAuthState(
+  listener: (user: User | null) => void
+): () => void {
+  return onAuthStateChanged(auth, listener);
+}
+
+export async function signInWithGoogleWorkspace(): Promise<GoogleWorkspaceSession> {
+  const provider = new GoogleAuthProvider();
+  for (const scope of WORKSPACE_SCOPES) {
+    provider.addScope(scope);
+  }
+  provider.setCustomParameters({
+    prompt: 'select_account',
+  });
+
+  const result = await signInWithPopup(auth, provider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  const accessToken = credential?.accessToken;
+
+  if (!accessToken) {
+    throw new Error(
+      'Google no devolvió un token de acceso para Sheets/Drive. Vuelva a intentarlo y acepte los permisos solicitados.'
+    );
+  }
+
+  cachedAccessToken = accessToken;
+  // Standard Google OAuth access token lifetime is 3600s; refresh slightly before expiry
+  cachedTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+
+  return {
+    user: result.user,
+    accessToken,
+  };
+}
+
+export async function signOutGoogleWorkspace(): Promise<void> {
+  cachedAccessToken = null;
+  cachedTokenExpiresAt = 0;
+  await signOut(auth);
+}

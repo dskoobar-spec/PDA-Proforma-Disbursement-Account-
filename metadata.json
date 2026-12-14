@@ -1,0 +1,6 @@
+{
+  "name": "Port Tariff Black Label — Directorio Portuario y CLS",
+  "description": "Sistema ejecutivo de tarifas portuarias por puerto y terminal, tarifas CLS, recargos por servicio de carga y repositorio público de acuerdos descargables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
