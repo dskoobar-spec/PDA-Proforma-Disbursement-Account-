@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { AccessGateOverlay } from './components/AccessGateOverlay';
 import { AdminWorkspaceTab } from './components/AdminWorkspaceTab';
 import { AgreementsSection } from './components/AgreementsSection';
 import { ClsTariffsTab } from './components/ClsTariffsTab';
@@ -32,6 +34,16 @@ import {
   fetchTariffs,
   toggleAgreementVisibility,
 } from './lib/api';
+import {
+  resolveRequestedViewFromSearch,
+  resolveUserCloudRole,
+  testFirestoreConnection,
+} from './lib/firebaseAccess';
+import {
+  signInWithGoogleAccount,
+  signOutGoogleWorkspace,
+  subscribeGoogleAuthState,
+} from './lib/googleAuth';
 import type { PdaOpsRateRecord, PdaSavedRecord, PdaWorkspaceConfig } from './lib/pdaTypes';
 import {
   DEFAULT_VESSEL_VARS,
@@ -108,6 +120,24 @@ export default function App() {
   const [role, setRole] = useState<AccessRole>('public');
   const [activeTab, setActiveTab] = useState<WorkbookTab>('port_tariffs');
   const [viewMode, setViewMode] = useState<ViewMode>('ledger');
+
+  // Cloud Auth & RBAC Link State
+  const initialLinkState = useMemo(
+    () =>
+      typeof window !== 'undefined'
+        ? resolveRequestedViewFromSearch(window.location.search)
+        : { requestedView: null, inviteEmail: null },
+    []
+  );
+  const [requestedView, setRequestedView] = useState<AccessRole | null>(
+    initialLinkState.requestedView
+  );
+  const inviteEmail = initialLinkState.inviteEmail;
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [checkingAccess, setCheckingAccess] = useState(false);
+  const [maxAuthorizedRole, setMaxAuthorizedRole] = useState<AccessRole>('public');
+  const [signInModalOpen, setSignInModalOpen] = useState(false);
 
   const [filters, setFilters] = useState<FilterState>({
     portId: 'coatzacoalcos',
@@ -188,17 +218,115 @@ export default function App() {
 
   useEffect(() => {
     void loadAllData();
+    void testFirestoreConnection();
   }, [loadAllData]);
 
+  // Subscribe to Firebase Auth & verify assigned cloud role from Firestore
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeGoogleAuthState((user) => {
+      if (!active) return;
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setMaxAuthorizedRole('public');
+        setRole('public');
+        setCheckingAccess(false);
+        return;
+      }
+
+      setCheckingAccess(true);
+      resolveUserCloudRole(user)
+        .then((resolved) => {
+          if (!active) return;
+          setMaxAuthorizedRole(resolved.role);
+          if (requestedView === 'public') {
+            setRole('public');
+          } else if (requestedView === 'admin') {
+            if (resolved.role === 'admin') {
+              setRole('admin');
+              setActiveTab('admin');
+            } else {
+              setRole('public');
+            }
+          } else if (requestedView === 'user') {
+            if (resolved.role === 'admin' || resolved.role === 'user') {
+              setRole('user');
+            } else {
+              setRole('public');
+            }
+          } else if (resolved.role !== 'public') {
+            setRole(resolved.role);
+            setSignInModalOpen(false);
+          } else {
+            setRole('public');
+          }
+        })
+        .catch((err) => {
+          if (!active) return;
+          console.error('Error resolving cloud role:', err);
+          setMaxAuthorizedRole('public');
+          setRole('public');
+        })
+        .finally(() => {
+          if (active) setCheckingAccess(false);
+        });
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [requestedView]);
+
+  const isLockedPublicLink = requestedView === 'public';
+
   function handleRoleChange(nextRole: AccessRole) {
-    setRole(nextRole);
-    if (nextRole !== 'admin' && activeTab === 'admin') {
+    if (isLockedPublicLink) return;
+    const allowedRole: AccessRole =
+      nextRole === 'admin'
+        ? maxAuthorizedRole === 'admin'
+          ? 'admin'
+          : maxAuthorizedRole
+        : nextRole === 'user'
+          ? maxAuthorizedRole === 'admin' || maxAuthorizedRole === 'user'
+            ? 'user'
+            : 'public'
+          : 'public';
+
+    setRole(allowedRole);
+    if (allowedRole !== 'admin' && activeTab === 'admin') {
       setActiveTab('port_tariffs');
     } else if (
-      nextRole === 'public' &&
+      allowedRole === 'public' &&
       (activeTab === 'pda_calculator' || activeTab === 'pda_control')
     ) {
       setActiveTab('port_tariffs');
+    }
+  }
+
+  async function handleGooglePortalSignIn(loginHint?: string | null) {
+    await signInWithGoogleAccount(loginHint);
+  }
+
+  async function handleGooglePortalSignOut() {
+    await signOutGoogleWorkspace();
+    setMaxAuthorizedRole('public');
+    setRole('public');
+    setActiveTab('port_tariffs');
+    showToast('Sesión cerrada.');
+  }
+
+  function handleContinueAsPublic() {
+    setRequestedView('public');
+    setRole('public');
+    setSignInModalOpen(false);
+    setActiveTab('port_tariffs');
+    if (typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('view', 'public');
+      nextUrl.searchParams.delete('invite');
+      window.history.replaceState({}, '', nextUrl.toString());
     }
   }
 
@@ -364,14 +492,50 @@ export default function App() {
     }
   }
 
+  const needsFullscreenGate =
+    (requestedView === 'user' &&
+      (!authReady || checkingAccess || maxAuthorizedRole === 'public')) ||
+    (requestedView === 'admin' &&
+      (!authReady || checkingAccess || maxAuthorizedRole !== 'admin'));
+
+  if (needsFullscreenGate) {
+    const targetRole = requestedView === 'admin' ? 'admin' : 'user';
+    const isAuthorizedForTarget =
+      targetRole === 'admin'
+        ? maxAuthorizedRole === 'admin'
+        : maxAuthorizedRole === 'admin' || maxAuthorizedRole === 'user';
+
+    return (
+      <AccessGateOverlay
+        mode="fullscreen"
+        targetRole={targetRole}
+        brandName={settings.brandName}
+        inviteEmail={inviteEmail}
+        authUser={authUser}
+        authReady={authReady}
+        checkingAccess={checkingAccess}
+        authorizedRole={maxAuthorizedRole}
+        isAuthorizedForTarget={isAuthorizedForTarget}
+        onSignIn={handleGooglePortalSignIn}
+        onSignOut={handleGooglePortalSignOut}
+        onContinuePublic={handleContinueAsPublic}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#070B10] text-[#F1F5F9] selection:bg-[#C6A15B]/30 selection:text-white flex flex-col">
       <TopBar
         brandName={settings.brandName}
         role={role}
+        maxAuthorizedRole={maxAuthorizedRole}
+        isLockedPublicLink={isLockedPublicLink}
+        authUser={authUser}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onRoleChange={handleRoleChange}
+        onOpenSignIn={() => setSignInModalOpen(true)}
+        onSignOut={() => void handleGooglePortalSignOut()}
       />
 
       <HeroBanner
@@ -648,6 +812,7 @@ export default function App() {
                 subterminals={subterminals}
                 clsClients={clsClients}
                 settings={settings}
+                authUser={authUser}
                 onSettingsUpdated={(updated) => {
                   setSettings(updated);
                   if (updated.defaultRoe) {
@@ -656,6 +821,7 @@ export default function App() {
                 }}
                 onDataReloaded={loadAllData}
                 onOpenGoogleSheets={() => setSheetsModalOpen(true)}
+                onNotify={showToast}
               />
             )}
           </>
@@ -734,6 +900,24 @@ export default function App() {
         agreement={previewAgreement}
         onClose={() => setPreviewAgreement(null)}
       />
+
+      {signInModalOpen && (
+        <AccessGateOverlay
+          mode="modal"
+          targetRole="user"
+          brandName={settings.brandName}
+          inviteEmail={inviteEmail}
+          authUser={authUser}
+          authReady={authReady}
+          checkingAccess={checkingAccess}
+          authorizedRole={maxAuthorizedRole}
+          isAuthorizedForTarget={maxAuthorizedRole !== 'public'}
+          onSignIn={handleGooglePortalSignIn}
+          onSignOut={handleGooglePortalSignOut}
+          onContinuePublic={() => setSignInModalOpen(false)}
+          onClose={() => setSignInModalOpen(false)}
+        />
+      )}
 
       {toast && (
         <div

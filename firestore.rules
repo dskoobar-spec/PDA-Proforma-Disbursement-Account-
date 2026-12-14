@@ -1,0 +1,212 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Helpers
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 5 &&
+        request.auth.token.email.size() <= 160 &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function emailToDocId(email) {
+      return email.lower()
+        .replace('@', '__at__')
+        .replace('\\.', '__dot__')
+        .replace('\\+', '__plus__');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email.lower() == 'dskoobar@gmail.com';
+    }
+
+    function isAssignedAdmin() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))).data.role == 'admin' &&
+        get(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))).data.active == true;
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || isAssignedAdmin();
+    }
+
+    function isOwnAccessDoc(userKey) {
+      return isVerifiedUser() &&
+        userKey == emailToDocId(request.auth.token.email);
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidPortalUserAccess(data, userKey) {
+      return data.keys().hasAll([
+          'email',
+          'displayName',
+          'role',
+          'office',
+          'notes',
+          'active',
+          'assignedByUid',
+          'assignedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'email',
+          'displayName',
+          'role',
+          'office',
+          'notes',
+          'active',
+          'assignedByUid',
+          'assignedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 160 &&
+        data.email.matches('^[a-z0-9._+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$') &&
+        emailToDocId(data.email) == userKey &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 120 &&
+        data.role is string &&
+        data.role in ['user', 'admin'] &&
+        data.office is string &&
+        data.office.size() <= 120 &&
+        data.notes is string &&
+        data.notes.size() <= 300 &&
+        data.active is bool &&
+        data.assignedByUid is string &&
+        data.assignedByUid.size() >= 1 &&
+        data.assignedByUid.size() <= 128 &&
+        data.assignedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.assignedByEmail is string &&
+        data.assignedByEmail.size() >= 5 &&
+        data.assignedByEmail.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalAccessConfig(data) {
+      return data.keys().hasAll(['shareBaseUrl', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['shareBaseUrl', 'updatedByUid', 'updatedAt']) &&
+        data.shareBaseUrl is string &&
+        data.shareBaseUrl.size() >= 8 &&
+        data.shareBaseUrl.size() <= 300 &&
+        data.shareBaseUrl.matches('^https?://[a-zA-Z0-9.\\-:/_]+$') &&
+        data.updatedByUid is string &&
+        data.updatedByUid.size() >= 1 &&
+        data.updatedByUid.size() <= 128 &&
+        data.updatedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_users/{userKey}
+    // ---------------------------------------------------------
+    match /portal_users/{userKey} {
+      // PII-isolated single-doc read: verified user can read ONLY their own access doc; admins can read any
+      allow get: if isSignedIn() && isValidId(userKey) && (isOwnAccessDoc(userKey) || isAdmin());
+
+      // Only verified admins can list the full user directory
+      allow list: if isVerifiedUser() && isAdmin();
+
+      // Only verified admins can assign new users
+      allow create: if isVerifiedUser() &&
+        isValidId(userKey) &&
+        isValidPortalUserAccess(incoming(), userKey) &&
+        incoming().assignedByUid == request.auth.uid &&
+        incoming().assignedByEmail == request.auth.token.email.lower() &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      // Action-based update: only verified admins can modify allowed mutable fields
+      allow update: if isVerifiedUser() &&
+        isValidId(userKey) &&
+        isValidPortalUserAccess(incoming(), userKey) &&
+        incoming().email == existing().email &&
+        incoming().assignedByUid == existing().assignedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().assignedByEmail == request.auth.token.email.lower() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'role',
+          'office',
+          'notes',
+          'active',
+          'assignedByEmail',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      // Only verified admins can revoke/delete user entries (cannot delete primary admin record if present)
+      allow delete: if isVerifiedUser() &&
+        isValidId(userKey) &&
+        userKey != emailToDocId('dskoobar@gmail.com') &&
+        isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_access_config/{configId}
+    // ---------------------------------------------------------
+    match /portal_access_config/{configId} {
+      allow get: if isVerifiedUser() && isValidId(configId) && configId == 'default' && isAdmin();
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(configId) &&
+        configId == 'default' &&
+        isValidPortalAccessConfig(incoming()) &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(configId) &&
+        configId == 'default' &&
+        isValidPortalAccessConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'shareBaseUrl',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if false;
+    }
+  }
+}

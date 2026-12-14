@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "PortalUserAccess": {
+      "title": "PortalUserAccess",
+      "description": "Authorized portal user or administrator assigned by an Admin, keyed by deterministic sanitized email ID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Normalized lowercase Google account email authorized to access the portal."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name or label of the assigned user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Assigned RBAC role: user (Vista Usuario / PDA) or admin (Administrador)."
+        },
+        "office": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Port office or department (e.g. Coatzacoalcos, Veracruz, Operaciones)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional administrative notes."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the user access is currently active."
+        },
+        "assignedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator who created this record."
+        },
+        "assignedByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Email of the administrator who created or updated this record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user access was granted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest role/status update."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "office",
+        "notes",
+        "active",
+        "assignedByUid",
+        "assignedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalAccessConfig": {
+      "title": "PortalAccessConfig",
+      "description": "Global administrator configuration for shareable portal base URLs.",
+      "type": "object",
+      "properties": {
+        "shareBaseUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 300,
+          "pattern": "^https?://[a-zA-Z0-9.\\-:/_]+$",
+          "description": "Preferred public base URL used to generate shareable Public and User links."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator who updated the config."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the configuration update."
+        }
+      },
+      "required": ["shareBaseUrl", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/portal_users/{userKey}": {
+      "schema": { "$ref": "#/entities/PortalUserAccess" },
+      "description": "Cloud directory of assigned portal users and admins. Readable by Admins or the matching verified email owner; writable only by verified Admins."
+    },
+    "/portal_access_config/{configId}": {
+      "schema": { "$ref": "#/entities/PortalAccessConfig" },
+      "description": "Administrator-managed shareable URL settings (document id: default)."
+    }
+  }
+}

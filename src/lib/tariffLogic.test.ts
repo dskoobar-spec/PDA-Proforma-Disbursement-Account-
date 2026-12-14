@@ -1812,3 +1812,69 @@ test('Official PDF titles and dynamic remarks match exact Port Charges, Crew Cha
   );
   assert.equal(findSingle('agency', 'pda-ag-crew-change-handling')?.amountUsd, 800); // 160 * 5
 });
+
+test('Cloud RBAC access link helpers enforce safe email IDs, URL sanitization, and Public/User/Admin link routing', async () => {
+  const {
+    buildMailtoShareUrl,
+    buildPortalShareLinks,
+    emailToAccessDocId,
+    isValidAccessEmail,
+    resolveRequestedViewFromSearch,
+    sanitizeShareBaseUrl,
+  } = await import('./accessLinks.ts');
+
+  // 1) Bijective doc IDs strictly match Firestore rules isValidId() regex ^[a-zA-Z0-9_\-]+$
+  const docId = emailToAccessDocId('Rafael.Dominguez+ops@ISS-Shipping.com');
+  assert.equal(docId, 'rafael__dot__dominguez__plus__ops__at__iss-shipping__dot__com');
+  assert.match(docId, /^[a-zA-Z0-9_\-]+$/);
+  assert.equal(isValidAccessEmail('Dskoobar@gmail.com'), true);
+  assert.equal(isValidAccessEmail('not-an-email'), false);
+  assert.equal(isValidAccessEmail('bad%char@example.com'), false);
+
+  // 2) URL sanitization blocks javascript:/data: schemes and normalizes trailing slash
+  assert.equal(sanitizeShareBaseUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeShareBaseUrl('data:text/html,<h1>x</h1>'), '');
+  assert.equal(
+    sanitizeShareBaseUrl('https://dskoobar-spec.github.io/Iss-Tarifas'),
+    'https://dskoobar-spec.github.io/Iss-Tarifas/'
+  );
+
+  // 3) Share links generate exact Public, User, Admin, and personalized User invite URLs
+  const links = buildPortalShareLinks(
+    'https://dskoobar-spec.github.io/Iss-Tarifas/',
+    'Ana.Ahuet@iss-shipping.com'
+  );
+  assert.equal(links.publicUrl, 'https://dskoobar-spec.github.io/Iss-Tarifas/?view=public');
+  assert.equal(links.userUrl, 'https://dskoobar-spec.github.io/Iss-Tarifas/?view=user');
+  assert.equal(links.adminUrl, 'https://dskoobar-spec.github.io/Iss-Tarifas/?view=admin');
+  assert.equal(
+    links.personalUserUrl,
+    'https://dskoobar-spec.github.io/Iss-Tarifas/?view=user&invite=ana.ahuet%40iss-shipping.com'
+  );
+
+  // 4) Query parser resolves English and Spanish view parameters and validates invite emails
+  assert.deepEqual(resolveRequestedViewFromSearch('?view=public'), {
+    requestedView: 'public',
+    inviteEmail: null,
+  });
+  assert.deepEqual(
+    resolveRequestedViewFromSearch('?view=user&invite=Ana.Ahuet@iss-shipping.com'),
+    {
+      requestedView: 'user',
+      inviteEmail: 'ana.ahuet@iss-shipping.com',
+    }
+  );
+  assert.deepEqual(resolveRequestedViewFromSearch('?vista=administrador&invite=invalid'), {
+    requestedView: 'admin',
+    inviteEmail: null,
+  });
+
+  // 5) Mailto share link encodes recipient, subject, and body safely
+  const mailto = buildMailtoShareUrl({
+    to: 'Ana.Ahuet@iss-shipping.com',
+    subject: 'Acceso Portal ISS',
+    body: links.personalUserUrl || links.userUrl,
+  });
+  assert.ok(mailto.startsWith('mailto:ana.ahuet@iss-shipping.com?subject='));
+});
+

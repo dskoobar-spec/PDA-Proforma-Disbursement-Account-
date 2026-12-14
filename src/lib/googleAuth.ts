@@ -26,8 +26,9 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfigJson.appId,
 };
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const firebaseAuth = getAuth(firebaseApp);
+const auth = firebaseAuth;
 
 // Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
@@ -68,6 +69,23 @@ export function subscribeGoogleAuthState(
   listener: (user: User | null) => void
 ): () => void {
   return onAuthStateChanged(auth, listener);
+}
+
+/**
+ * Lightweight Google Sign-In for portal role verification (Vista Usuario / Administrador)
+ * without requesting Google Sheets / Drive write scopes.
+ */
+export async function signInWithGoogleAccount(loginHint?: string | null): Promise<User> {
+  const provider = new GoogleAuthProvider();
+  const params: Record<string, string> = {
+    prompt: 'select_account',
+  };
+  if (loginHint && loginHint.trim()) {
+    params.login_hint = loginHint.trim().toLowerCase();
+  }
+  provider.setCustomParameters(params);
+  const result = await signInWithPopup(auth, provider);
+  return result.user;
 }
 
 export async function signInWithGoogleWorkspace(): Promise<GoogleWorkspaceSession> {

@@ -11,8 +11,11 @@ import {
   Plus,
   Trash2,
   Upload,
+  UserCheck,
   Users,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { AdminUsersAccessPanel } from './AdminUsersAccessPanel';
 import {
   createClsClient,
   createPort,
@@ -37,7 +40,7 @@ import type {
   TerminalRecord,
 } from '../lib/types';
 
-type AdminSubTab = 'ports_hierarchy' | 'cls_clients' | 'sheets' | 'branding_csv';
+type AdminSubTab = 'users_access' | 'ports_hierarchy' | 'cls_clients' | 'sheets' | 'branding_csv';
 
 interface AdminWorkspaceTabProps {
   ports: PortRecord[];
@@ -45,9 +48,11 @@ interface AdminWorkspaceTabProps {
   subterminals: SubterminalRecord[];
   clsClients: ClsClientRecord[];
   settings: PortalSettings;
+  authUser: User | null;
   onSettingsUpdated: (settings: PortalSettings) => void;
   onDataReloaded: () => Promise<void>;
   onOpenGoogleSheets: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 export function AdminWorkspaceTab({
@@ -56,11 +61,13 @@ export function AdminWorkspaceTab({
   subterminals,
   clsClients,
   settings,
+  authUser,
   onSettingsUpdated,
   onDataReloaded,
   onOpenGoogleSheets,
+  onNotify,
 }: AdminWorkspaceTabProps) {
-  const [subTab, setSubTab] = useState<AdminSubTab>('ports_hierarchy');
+  const [subTab, setSubTab] = useState<AdminSubTab>('users_access');
   const selectablePorts = ports.filter((p) => p.id !== 'general');
 
   // 3-Column Cascading Explorer State (Super easy to add many ports/terminals/subterminals!)
@@ -138,12 +145,13 @@ export function AdminWorkspaceTab({
             Panel de Administración del Libro
           </h2>
           <p className="text-xs text-[#8FA0B5]">
-            Gestione puertos, terminales, subterminales, clientes CLS, portada/fotos, importación CSV y sincronización con Google Sheets.
+            Asigne usuarios, envíe ligas de Vista Pública / Vista Usuario y gestione puertos, terminales, clientes CLS, portada y Google Sheets.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {[
+            { id: 'users_access', label: 'Usuarios y Ligas', icon: UserCheck },
             { id: 'ports_hierarchy', label: 'Puertos y Terminales', icon: Building2 },
             { id: 'cls_clients', label: 'Clientes CLS', icon: Users },
             { id: 'sheets', label: 'Google Sheets Sync', icon: FileSpreadsheet },
@@ -184,6 +192,15 @@ export function AdminWorkspaceTab({
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
           {error}
         </div>
+      )}
+
+      {/* SUBTAB 0: CLOUD USER ASSIGNMENT & SHAREABLE LINKS */}
+      {subTab === 'users_access' && (
+        <AdminUsersAccessPanel
+          authUser={authUser}
+          brandName={settings.brandName}
+          onNotify={onNotify}
+        />
       )}
 
       {/* SUBTAB 1: 3-COLUMN CASCADING PORTS -> TERMINALS -> SUBTERMINALS MANAGER */}
