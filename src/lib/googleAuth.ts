@@ -1,8 +1,10 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signOut,
   type User,
@@ -29,6 +31,9 @@ const firebaseConfig = {
 export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const firebaseAuth = getAuth(firebaseApp);
 const auth = firebaseAuth;
+
+// Keep signed-in users (including Primary Admin) logged in automatically across reloads/visits
+void setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 // Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
@@ -75,15 +80,22 @@ export function subscribeGoogleAuthState(
  * Lightweight Google Sign-In for portal role verification (Vista Usuario / Administrador)
  * without requesting Google Sheets / Drive write scopes.
  */
-export async function signInWithGoogleAccount(loginHint?: string | null): Promise<User> {
+export async function signInWithGoogleAccount(
+  loginHint?: string | null,
+  forceSelectAccount = false
+): Promise<User> {
+  await setPersistence(auth, browserLocalPersistence).catch(() => {});
   const provider = new GoogleAuthProvider();
-  const params: Record<string, string> = {
-    prompt: 'select_account',
-  };
+  const params: Record<string, string> = {};
+  if (forceSelectAccount) {
+    params.prompt = 'select_account';
+  }
   if (loginHint && loginHint.trim()) {
     params.login_hint = loginHint.trim().toLowerCase();
   }
-  provider.setCustomParameters(params);
+  if (Object.keys(params).length > 0) {
+    provider.setCustomParameters(params);
+  }
   const result = await signInWithPopup(auth, provider);
   return result.user;
 }

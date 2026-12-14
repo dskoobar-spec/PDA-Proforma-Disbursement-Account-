@@ -35,6 +35,8 @@ import {
   toggleAgreementVisibility,
 } from './lib/api';
 import {
+  normalizeAccessEmail,
+  PRIMARY_ADMIN_EMAIL,
   resolveRequestedViewFromSearch,
   resolveUserCloudRole,
   testFirestoreConnection,
@@ -235,6 +237,25 @@ export default function App() {
         return;
       }
 
+      // Primary Admin enters directly as Administrador immediately with zero prompt or wait
+      const isPrimaryAdmin =
+        Boolean(user.emailVerified) &&
+        normalizeAccessEmail(user.email || '') === PRIMARY_ADMIN_EMAIL;
+      if (isPrimaryAdmin) {
+        setMaxAuthorizedRole('admin');
+        setCheckingAccess(false);
+        if (requestedView === 'public') {
+          setRole('public');
+        } else {
+          setRole('admin');
+          setSignInModalOpen(false);
+          if (requestedView === 'admin') {
+            setActiveTab('admin');
+          }
+        }
+        return;
+      }
+
       setCheckingAccess(true);
       resolveUserCloudRole(user)
         .then((resolved) => {
@@ -305,8 +326,11 @@ export default function App() {
     }
   }
 
-  async function handleGooglePortalSignIn(loginHint?: string | null) {
-    await signInWithGoogleAccount(loginHint);
+  async function handleGooglePortalSignIn(
+    loginHint?: string | null,
+    forceSelectAccount = false
+  ) {
+    await signInWithGoogleAccount(loginHint, forceSelectAccount);
   }
 
   async function handleGooglePortalSignOut() {

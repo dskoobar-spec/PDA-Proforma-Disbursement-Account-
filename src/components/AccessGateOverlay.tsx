@@ -23,7 +23,7 @@ interface AccessGateOverlayProps {
   checkingAccess: boolean;
   authorizedRole: AccessRole;
   isAuthorizedForTarget: boolean;
-  onSignIn: (loginHint?: string | null) => Promise<void>;
+  onSignIn: (loginHint?: string | null, forceSelectAccount?: boolean) => Promise<void>;
   onSignOut: () => Promise<void>;
   onContinuePublic: () => void;
   onClose?: () => void;
@@ -54,7 +54,7 @@ export function AccessGateOverlay({
     setBusy(true);
     setError(null);
     try {
-      await onSignIn(inviteEmail);
+      await onSignIn(inviteEmail, false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.';
       if (msg.includes('auth/popup-closed-by-user')) {
@@ -76,7 +76,7 @@ export function AccessGateOverlay({
     setError(null);
     try {
       await onSignOut();
-      await onSignIn(inviteEmail);
+      await onSignIn(inviteEmail, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo cambiar de cuenta.');
     } finally {
