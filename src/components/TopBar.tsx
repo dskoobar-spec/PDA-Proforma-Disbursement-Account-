@@ -15,12 +15,12 @@ interface TopBarProps {
   onSignOut: () => void;
 }
 
-const BASE_NAV_ITEMS: Array<{ id: WorkbookTab; label: string }> = [
-  { id: 'port_tariffs', label: 'Portuarios' },
+const PUBLIC_NAV_ITEMS: Array<{ id: WorkbookTab; label: string }> = [
   { id: 'agency', label: 'Agenciamiento' },
   { id: 'husbandry', label: 'Husbandry' },
   { id: 'crew_change', label: 'Crew Change' },
   { id: 'cls_tariffs', label: 'Tarifas CLS' },
+  { id: 'port_tariffs', label: 'Portuarios' },
 ];
 
 export function TopBar({
@@ -35,13 +35,17 @@ export function TopBar({
   onOpenSignIn,
   onSignOut,
 }: TopBarProps) {
-  const navItems =
+  const navItems: Array<{ id: WorkbookTab; label: string }> =
     role === 'public'
-      ? BASE_NAV_ITEMS
+      ? PUBLIC_NAV_ITEMS
       : [
-          ...BASE_NAV_ITEMS,
-          { id: 'pda_calculator' as WorkbookTab, label: 'PDA' },
-          { id: 'pda_control' as WorkbookTab, label: 'Control PDA' },
+          { id: 'pda_calculator', label: 'PDA' },
+          { id: 'agency', label: 'Agenciamiento' },
+          { id: 'husbandry', label: 'Husbandry' },
+          { id: 'crew_change', label: 'Crew Change' },
+          { id: 'cls_tariffs', label: 'Tarifas CLS' },
+          { id: 'pda_control', label: 'Control PDA' },
+          { id: 'port_tariffs', label: 'Portuarios' },
         ];
 
   const canSwitchRoles = !isLockedPublicLink && maxAuthorizedRole !== 'public';
@@ -52,7 +56,7 @@ export function TopBar({
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
-          onClick={() => onSelectTab('port_tariffs')}
+          onClick={() => onSelectTab(role !== 'public' ? 'pda_calculator' : 'agency')}
           className="flex items-center gap-2 text-white hover:text-[#D5B26E] transition-colors shrink-0 whitespace-nowrap cursor-pointer"
         >
           <Anchor className="h-5 w-5 text-[#C6A15B] shrink-0" aria-hidden="true" />

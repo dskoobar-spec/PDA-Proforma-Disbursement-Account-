@@ -1244,21 +1244,21 @@ export function PdaCalculatorTab({
         </div>
       )}
 
-      {/* MAIN 2-COLUMN BLACK LABEL WORKSPACE: PDA Document on LEFT, "Datos de la PDA" on RIGHT */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start">
-        {/* ==================== LEFT COLUMN: PROFORMA DISBURSEMENT ACCOUNT ==================== */}
-        <div className="space-y-0 rounded-2xl border border-white/10 bg-[#0C131D] overflow-hidden shadow-xl">
+      {/* MAIN 50/50 BLACK LABEL WORKSPACE: Proforma on LEFT (50%), Datos de la PDA on RIGHT (50%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        {/* ==================== LEFT COLUMN (50%): PROFORMA DISBURSEMENT ACCOUNT ==================== */}
+        <div className="min-w-0 space-y-0 rounded-2xl border border-white/10 bg-[#0C131D] overflow-hidden shadow-xl">
           {/* 1. ISS Black Label Executive Total Header */}
-          <div className="bg-gradient-to-br from-[#0F1B2B] via-[#0B1420] to-[#070B10] border-b border-white/10 px-5 sm:px-7 py-6">
+          <div className="bg-gradient-to-br from-[#0F1B2B] via-[#0B1420] to-[#070B10] border-b border-white/10 px-5 py-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#C6A15B]">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <div className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#C6A15B]">
                   {config.pdfSettings.documentTitle} · {form.vesselType.toUpperCase()} ·{' '}
                   {form.purpose.toUpperCase()}
                 </div>
                 {activeClsClient && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#2DD4BF]/45 bg-[#2DD4BF]/12 text-[10px] font-bold uppercase tracking-wider text-[#2DD4BF]">
-                    <Handshake className="h-3 w-3" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2DD4BF]">
+                    <Handshake className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     CLS: {activeClsClient.name}
                   </span>
                 )}
@@ -1267,7 +1267,7 @@ export function PdaCalculatorTab({
                 <button
                   type="button"
                   onClick={() => setSaveDriveModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2DD4BF] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2DD4BF] hover:underline cursor-pointer shrink-0"
                   title="Carpeta destino de Google Drive"
                 >
                   <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1276,40 +1276,40 @@ export function PdaCalculatorTab({
               )}
             </div>
 
-            <div className="mt-2.5 flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <div className="font-mono text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-white">
+            <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-mono text-2xl xl:text-3xl font-bold tracking-tight tabular-nums text-white">
                   {fmtUsd(calc.grandTotalUsd)}{' '}
-                  <span className="text-xl font-semibold text-[#C6A15B]">USD</span>
+                  <span className="text-base xl:text-lg font-semibold text-[#C6A15B]">USD</span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="text-xs text-[#8FA0B5] font-mono tabular-nums">
                     ROE 1 USD = {form.roe.toFixed(2)} MXN
                   </span>
-                  <span className="text-base font-bold font-mono tabular-nums text-[#2DD4BF]">
+                  <span className="text-sm font-bold font-mono tabular-nums text-[#2DD4BF]">
                     {fmtMxn(calc.grandTotalMxn)} MXN
                   </span>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   id="pda-save-sheet-btn"
                   disabled={savingSheet}
                   onClick={() => setSaveDriveModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/12 text-[#2DD4BF] hover:bg-[#2DD4BF]/22 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/12 text-[#2DD4BF] hover:bg-[#2DD4BF]/22 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <HardDriveUpload className="h-4 w-4" aria-hidden="true" />
+                  <HardDriveUpload className="h-3.5 w-3.5" aria-hidden="true" />
                   {savingSheet ? 'Guardando...' : 'Guardar PDA / Drive'}
                 </button>
                 <button
                   type="button"
                   id="pda-open-pdf-btn"
                   onClick={() => setPdfModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#C6A15B] text-[#070B10] hover:bg-[#D5B26E] transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#C6A15B] text-[#070B10] hover:bg-[#D5B26E] transition-colors cursor-pointer whitespace-nowrap shadow-sm"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   PDF Oficial
                 </button>
               </div>
@@ -1331,11 +1331,11 @@ export function PdaCalculatorTab({
                   type="button"
                   onClick={() => toggleRubroExpand(r.rubro.id)}
                   aria-expanded={isOpen}
-                  className={`px-4 py-3.5 text-left transition-colors cursor-pointer group ${
+                  className={`px-3 py-3 text-left transition-colors cursor-pointer group min-w-0 ${
                     isOpen ? 'bg-[#121D2D]/80' : 'hover:bg-white/[0.03]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] font-medium text-[#8FA0B5] group-hover:text-white truncate transition-colors">
                       {r.rubro.title}
                     </span>
@@ -1345,7 +1345,7 @@ export function PdaCalculatorTab({
                       <ChevronRight className="h-3.5 w-3.5 text-[#64748B] group-hover:text-[#C6A15B] shrink-0" aria-hidden="true" />
                     )}
                   </div>
-                  <div className="mt-0.5 font-mono text-base font-bold text-white tabular-nums">
+                  <div className="mt-1 font-mono text-sm xl:text-[15px] font-bold text-white tabular-nums truncate">
                     {fmtUsd(r.subtotalUsd)}
                   </div>
                 </button>
@@ -1354,7 +1354,7 @@ export function PdaCalculatorTab({
           </div>
 
           {/* 3. Compact Vessel Operation Metadata Summary */}
-          <div className="px-5 py-3.5 bg-[#080D14] border-b border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-1.5 text-[11px] text-[#94A3B8]">
+          <div className="px-5 py-3.5 bg-[#080D14] border-b border-white/10 grid grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-2 text-[11px] text-[#94A3B8]">
             <div className="truncate">
               <span className="font-semibold text-[#64748B]">PRINCIPAL:</span>{' '}
               <span className="font-semibold text-white">{form.principal || 'TO BE ADVISED'}</span>
@@ -1449,105 +1449,111 @@ export function PdaCalculatorTab({
 
               return (
               <div key={rubroBlock.rubro.id} className="border-b border-white/10 last:border-b-0">
-                {/* Black Label Collapsible Rubro Header Bar */}
+                {/* Black Label Collapsible Rubro Header Bar (Clean 2-row rhythm for 50/50 split) */}
                 <div
-                  className={`bg-[#121D2D] ${isRubroExpanded ? 'border-b border-white/10' : ''} text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2 transition-colors`}
+                  className={`bg-[#121D2D] ${isRubroExpanded ? 'border-b border-white/10' : ''} text-white px-4 py-3 space-y-2 transition-colors`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleRubroExpand(rubroBlock.rubro.id)}
-                    aria-expanded={isRubroExpanded}
-                    className="min-w-0 flex-1 flex items-center gap-3 text-left cursor-pointer group"
-                  >
-                    <span
-                      className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                        isRubroExpanded
-                          ? 'bg-[#C6A15B]/15 border-[#C6A15B]/45 text-[#C6A15B]'
-                          : 'bg-white/5 border-white/10 text-[#94A3B8] group-hover:text-white group-hover:border-white/25'
-                      }`}
-                    >
-                      {isRubroExpanded ? (
-                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                        <h3 className="text-sm font-bold tracking-tight text-white group-hover:text-[#F8FAFC]">
-                          {rubroBlock.rubro.title}
-                        </h3>
-                        <span className="text-xs text-[#8FA0B5]">{rubroBlock.rubro.subtitle}</span>
-                        <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
-                          · {activeCount}/{totalCount} activos
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
-                    <span className="font-mono text-sm font-bold text-[#C6A15B] tabular-nums">
-                      {fmtUsd(rubroBlock.subtotalUsd)} USD
-                    </span>
+                  <div className="flex items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => toggleRubroExpand(rubroBlock.rubro.id)}
                       aria-expanded={isRubroExpanded}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer ${
-                        isRubroExpanded
-                          ? 'bg-[#C6A15B]/15 hover:bg-[#C6A15B]/25 text-[#FDE68A] border-[#C6A15B]/40'
-                          : 'bg-white/8 hover:bg-white/15 text-white border-white/15'
-                      }`}
+                      className="min-w-0 flex-1 flex items-center gap-2.5 text-left cursor-pointer group"
                     >
-                      {isRubroExpanded ? (
-                        <>
-                          <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                          Ocultar
-                        </>
-                      ) : (
-                        <>
-                          <ChevronRight className="h-3 w-3 text-[#C6A15B]" aria-hidden="true" />
-                          Ver servicios
-                        </>
-                      )}
+                      <span
+                        className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                          isRubroExpanded
+                            ? 'bg-[#C6A15B]/15 border-[#C6A15B]/45 text-[#C6A15B]'
+                            : 'bg-white/5 border-white/10 text-[#94A3B8] group-hover:text-white group-hover:border-white/25'
+                        }`}
+                      >
+                        {isRubroExpanded ? (
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <h3 className="text-sm font-bold tracking-tight text-white group-hover:text-[#F8FAFC]">
+                          {rubroBlock.rubro.title}
+                        </h3>
+                        <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
+                          · {activeCount}/{totalCount} activos
+                        </span>
+                      </div>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTariffPickerQuery('');
-                        setTariffPickerTarget({ rubroId: rubroBlock.rubro.id });
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#2DD4BF]/10 hover:bg-[#2DD4BF]/20 text-[#2DD4BF] border border-[#2DD4BF]/35 transition-colors cursor-pointer"
-                      title="Importar una tarifa enlazada directamente del Tarifario"
-                    >
-                      <Link2 className="h-3 w-3" aria-hidden="true" />
-                      Del Tarifario
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => addConceptToRubro(rubroBlock.rubro.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white/8 hover:bg-white/15 text-[#E2E8F0] border border-white/15 transition-colors cursor-pointer"
-                    >
-                      <Plus className="h-3 w-3 text-[#C6A15B]" aria-hidden="true" />
-                      Agregar / mover
-                    </button>
+
+                    <span className="font-mono text-sm font-bold text-[#C6A15B] tabular-nums shrink-0 whitespace-nowrap">
+                      {fmtUsd(rubroBlock.subtotalUsd)} USD
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pl-9">
+                    <span className="text-[11px] text-[#8FA0B5] truncate">
+                      {rubroBlock.rubro.subtitle}
+                    </span>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleRubroExpand(rubroBlock.rubro.id)}
+                        aria-expanded={isRubroExpanded}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                          isRubroExpanded
+                            ? 'bg-[#C6A15B]/15 hover:bg-[#C6A15B]/25 text-[#FDE68A] border-[#C6A15B]/40'
+                            : 'bg-white/8 hover:bg-white/15 text-white border-white/15'
+                        }`}
+                      >
+                        {isRubroExpanded ? (
+                          <>
+                            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                            Ocultar
+                          </>
+                        ) : (
+                          <>
+                            <ChevronRight className="h-3 w-3 text-[#C6A15B]" aria-hidden="true" />
+                            Ver servicios
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTariffPickerQuery('');
+                          setTariffPickerTarget({ rubroId: rubroBlock.rubro.id });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#2DD4BF]/10 hover:bg-[#2DD4BF]/20 text-[#2DD4BF] border border-[#2DD4BF]/35 transition-colors cursor-pointer whitespace-nowrap"
+                        title="Importar una tarifa enlazada directamente del Tarifario"
+                      >
+                        <Link2 className="h-3 w-3" aria-hidden="true" />
+                        Del Tarifario
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addConceptToRubro(rubroBlock.rubro.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white/8 hover:bg-white/15 text-[#E2E8F0] border border-white/15 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="h-3 w-3 text-[#C6A15B]" aria-hidden="true" />
+                        Agregar
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 {isRubroExpanded && (
                   <>
                 {/* Table Column Header */}
-                <div className="px-4 py-2 bg-[#080D14] border-b border-white/10 grid grid-cols-[28px_minmax(0,1.45fr)_110px_minmax(0,1fr)] gap-3 text-[11px] font-semibold text-[#64748B]">
+                <div className="px-3.5 py-2 bg-[#080D14] border-b border-white/10 grid grid-cols-[24px_minmax(0,1.35fr)_96px_minmax(0,1fr)] gap-2.5 text-[11px] font-semibold text-[#64748B]">
                   <div className="text-center">Act</div>
-                  <div>Concepto (pulsa para editar/desglose)</div>
-                  <div className="text-right">Amount USD</div>
+                  <div>Concepto</div>
+                  <div className="text-right">USD</div>
                   <div>Remarks</div>
                 </div>
 
                 {/* Concept Rows */}
                 {rubroBlock.concepts.length === 0 ? (
                   <div className="px-5 py-6 text-center text-xs text-[#64748B]">
-                    Sin conceptos en este rubro. Pulsa &ldquo;+ Agregar / mover&rdquo; para añadir uno.
+                    Sin conceptos en este rubro. Pulsa &ldquo;+ Agregar&rdquo; para añadir uno.
                   </div>
                 ) : (
                   <div className="divide-y divide-white/8">
@@ -1561,7 +1567,7 @@ export function PdaCalculatorTab({
                           className={c.active ? 'bg-[#0C131D]' : 'bg-[#080C12] opacity-55'}
                         >
                           {/* Collapsed / Main Row */}
-                          <div className="px-4 py-3 grid grid-cols-[28px_minmax(0,1.45fr)_110px_minmax(0,1fr)] gap-3 items-start hover:bg-white/[0.025] transition-colors">
+                          <div className="px-3.5 py-2.5 grid grid-cols-[24px_minmax(0,1.35fr)_96px_minmax(0,1fr)] gap-2.5 items-start hover:bg-white/[0.025] transition-colors">
                             <div className="pt-0.5 flex justify-center">
                               <input
                                 type="checkbox"
@@ -1847,18 +1853,8 @@ export function PdaCalculatorTab({
                                   </div>
                                 </div>
                               ) : (
-                                /* Breakdown Sub-Services Table */
-                                <div className="space-y-2">
-                                  <div className="px-3 grid grid-cols-[minmax(0,1fr)_122px_112px_96px_auto] gap-3 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                                    <div>Sub-servicio incluido</div>
-                                    <div className="text-right">Tarifa ({c.currency})</div>
-                                    <div className="text-center">Cant.</div>
-                                    <div className="text-right">USD</div>
-                                    <div className="text-right min-w-[78px]">
-                                      {isAdmin ? 'Fórm. / Acc.' : 'Fórmula'}
-                                    </div>
-                                  </div>
-
+                                /* Breakdown Sub-Services Cards (Spacious 2-row design tailored for 50/50 split) */
+                                <div className="space-y-2.5">
                                   {item.subItems.map((subComputed, subIdx) => {
                                     const s = subComputed.subItem;
                                     const effQty = subComputed.effectiveQty;
@@ -1866,283 +1862,298 @@ export function PdaCalculatorTab({
                                     return (
                                       <div
                                         key={s.id}
-                                        className="rounded-xl border border-white/10 bg-[#0C131D] px-3.5 py-2.5 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_122px_112px_96px_auto] gap-3 items-center"
+                                        className="rounded-xl border border-white/10 bg-[#0C131D] p-3 space-y-2.5"
                                       >
-                                        {/* Label + inline Transport route editor / Hotel nights / Harbor Master schedule */}
-                                        <div className="min-w-0">
-                                          <div className="flex flex-wrap items-center gap-2">
-                                            {isCrewTransportConcept(c.id) ? (
-                                              <input
-                                                type="text"
-                                                aria-label={`Ruta ${subIdx + 1} de ${c.title}`}
-                                                value={s.label}
-                                                onChange={(e) =>
-                                                  patchSubItem(c.id, s.id, {
-                                                    label: e.target.value,
-                                                    labelEn: e.target.value,
-                                                  })
-                                                }
-                                                placeholder="Ej. hotel - immigration"
-                                                className="w-full max-w-[280px] rounded-md border border-white/15 bg-[#070B10] px-2 py-1 text-xs font-semibold text-white focus:border-[#C6A15B] focus:outline-none"
-                                              />
-                                            ) : (
-                                              <span className="text-xs font-semibold text-white truncate">
-                                                {s.label}
-                                              </span>
-                                            )}
-                                            {(isCrewHotelConcept(c.id) ||
-                                              typeof s.nights === 'number') && (
-                                              <label className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#070B10] px-2 py-0.5 text-[10px] font-semibold text-[#CBD5E1] shrink-0">
-                                                <span className="text-[#8FA0B5]">Noches:</span>
+                                        {/* Row 1: Sub-service Name + Schedule/Nights + Formula & Admin Actions */}
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                          <div className="min-w-0 flex-1 space-y-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              {isCrewTransportConcept(c.id) ? (
                                                 <input
-                                                  type="number"
-                                                  min={0}
-                                                  step={1}
-                                                  aria-label={`Noches de ${s.label}`}
-                                                  value={s.nights ?? 1}
+                                                  type="text"
+                                                  aria-label={`Ruta ${subIdx + 1} de ${c.title}`}
+                                                  value={s.label}
                                                   onChange={(e) =>
                                                     patchSubItem(c.id, s.id, {
-                                                      nights: Math.max(
-                                                        0,
-                                                        Math.floor(Number(e.target.value) || 0)
-                                                      ),
+                                                      label: e.target.value,
+                                                      labelEn: e.target.value,
                                                     })
                                                   }
-                                                  className="w-11 bg-transparent text-center font-mono text-xs text-[#E3C890] focus:outline-none tabular-nums"
+                                                  placeholder="Ej. hotel - immigration"
+                                                  className="w-full max-w-[260px] rounded-md border border-white/15 bg-[#070B10] px-2.5 py-1 text-xs font-semibold text-white focus:border-[#C6A15B] focus:outline-none"
                                                 />
-                                              </label>
-                                            )}
-                                            {c.id === 'pda-harbor-master' &&
-                                              (s.id === 'hm-arrival' ||
-                                                s.id === 'hm-anchorage' ||
-                                                s.id === 'hm-clearance') && (
-                                                <div
-                                                  role="group"
-                                                  aria-label={`Horario de ${s.label}`}
-                                                  className="inline-flex items-center rounded-md border border-white/15 bg-[#070B10] p-0.5 shrink-0"
-                                                >
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                      toggleHarborMasterSchedule(
-                                                        c.id,
-                                                        s.id,
-                                                        'ordinario'
-                                                      )
-                                                    }
-                                                    title={
-                                                      harborMasterScheduleTariffs.ordinary
-                                                        ?.rateAmount
-                                                        ? `Horario Ordinario ($${harborMasterScheduleTariffs.ordinary.rateAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${harborMasterScheduleTariffs.ordinary.currency})`
-                                                        : 'Aplicar tarifa Ordinaria'
-                                                    }
-                                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                                                      (s.scheduleType || 'ordinario') ===
-                                                      'ordinario'
-                                                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                                                        : 'text-[#8FA0B5] hover:text-white border border-transparent'
-                                                    }`}
-                                                  >
-                                                    Ordinario
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                      toggleHarborMasterSchedule(
-                                                        c.id,
-                                                        s.id,
-                                                        'extraordinario'
-                                                      )
-                                                    }
-                                                    title={
-                                                      harborMasterScheduleTariffs.extraordinary
-                                                        ?.rateAmount
-                                                        ? `Horario Extraordinario ($${harborMasterScheduleTariffs.extraordinary.rateAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${harborMasterScheduleTariffs.extraordinary.currency})`
-                                                        : 'Aplicar tarifa Extraordinaria'
-                                                    }
-                                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                                                      s.scheduleType === 'extraordinario'
-                                                        ? 'bg-[#C6A15B]/25 text-[#F3D598] border border-[#C6A15B]/55'
-                                                        : 'text-[#8FA0B5] hover:text-white border border-transparent'
-                                                    }`}
-                                                  >
-                                                    Extraordinario
-                                                  </button>
-                                                </div>
+                                              ) : (
+                                                <span className="text-xs font-semibold text-white leading-snug">
+                                                  {s.label}
+                                                </span>
                                               )}
+                                              {(isCrewHotelConcept(c.id) ||
+                                                typeof s.nights === 'number') && (
+                                                <label className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#070B10] px-2 py-0.5 text-[10px] font-semibold text-[#CBD5E1] shrink-0">
+                                                  <span className="text-[#8FA0B5]">Noches:</span>
+                                                  <input
+                                                    type="number"
+                                                    min={0}
+                                                    step={1}
+                                                    aria-label={`Noches de ${s.label}`}
+                                                    value={s.nights ?? 1}
+                                                    onChange={(e) =>
+                                                      patchSubItem(c.id, s.id, {
+                                                        nights: Math.max(
+                                                          0,
+                                                          Math.floor(Number(e.target.value) || 0)
+                                                        ),
+                                                      })
+                                                    }
+                                                    className="w-11 bg-transparent text-center font-mono text-xs text-[#E3C890] focus:outline-none tabular-nums"
+                                                  />
+                                                </label>
+                                              )}
+                                              {c.id === 'pda-harbor-master' &&
+                                                (s.id === 'hm-arrival' ||
+                                                  s.id === 'hm-anchorage' ||
+                                                  s.id === 'hm-clearance') && (
+                                                  <div
+                                                    role="group"
+                                                    aria-label={`Horario de ${s.label}`}
+                                                    className="inline-flex items-center rounded-md border border-white/15 bg-[#070B10] p-0.5 shrink-0"
+                                                  >
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        toggleHarborMasterSchedule(
+                                                          c.id,
+                                                          s.id,
+                                                          'ordinario'
+                                                        )
+                                                      }
+                                                      title={
+                                                        harborMasterScheduleTariffs.ordinary
+                                                          ?.rateAmount
+                                                          ? `Horario Ordinario ($${harborMasterScheduleTariffs.ordinary.rateAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${harborMasterScheduleTariffs.ordinary.currency})`
+                                                          : 'Aplicar tarifa Ordinaria'
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                                                        (s.scheduleType || 'ordinario') ===
+                                                        'ordinario'
+                                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                                                          : 'text-[#8FA0B5] hover:text-white border border-transparent'
+                                                      }`}
+                                                    >
+                                                      Ordinario
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        toggleHarborMasterSchedule(
+                                                          c.id,
+                                                          s.id,
+                                                          'extraordinario'
+                                                        )
+                                                      }
+                                                      title={
+                                                        harborMasterScheduleTariffs.extraordinary
+                                                          ?.rateAmount
+                                                          ? `Horario Extraordinario ($${harborMasterScheduleTariffs.extraordinary.rateAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${harborMasterScheduleTariffs.extraordinary.currency})`
+                                                          : 'Aplicar tarifa Extraordinaria'
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                                                        s.scheduleType === 'extraordinario'
+                                                          ? 'bg-[#C6A15B]/25 text-[#F3D598] border border-[#C6A15B]/55'
+                                                          : 'text-[#8FA0B5] hover:text-white border border-transparent'
+                                                      }`}
+                                                    >
+                                                      Extraordinario
+                                                    </button>
+                                                  </div>
+                                                )}
+                                            </div>
+                                            <div className="text-[11px] text-[#8FA0B5] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                              {isCustomFormula && s.customFormula?.trim() ? (
+                                                <span
+                                                  className="font-mono text-[10px] text-[#E3C890] truncate max-w-full"
+                                                  title={s.customFormula}
+                                                >
+                                                  ƒx {s.customFormula.trim()}
+                                                </span>
+                                              ) : (
+                                                <span>
+                                                  {getCalcModeShortLabel(s.calcMode)} · {s.unitLabel}
+                                                </span>
+                                              )}
+                                              {subComputed.isAutoLinkedCrew && (
+                                                <span className="text-[#2DD4BF] font-semibold">
+                                                  (Auto Crew Change)
+                                                </span>
+                                              )}
+                                              {s.linkedSource && (
+                                                <span
+                                                  className="text-[#2DD4BF]/85 font-medium truncate"
+                                                  title={`Enlazado desde ${s.linkedSource}`}
+                                                >
+                                                  · {s.linkedSource}
+                                                </span>
+                                              )}
+                                            </div>
                                           </div>
-                                          <div className="text-[11px] text-[#8FA0B5] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                                            {isCustomFormula && s.customFormula?.trim() ? (
-                                              <span
-                                                className="font-mono text-[10px] text-[#E3C890] truncate max-w-full"
-                                                title={s.customFormula}
-                                              >
-                                                ƒx {s.customFormula.trim()}
-                                              </span>
-                                            ) : (
-                                              <span>
-                                                {getCalcModeShortLabel(s.calcMode)} · {s.unitLabel}
-                                              </span>
+
+                                          {/* Row Formula + Admin Actions */}
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setFormulaBuilderTarget({
+                                                  conceptId: c.id,
+                                                  subItemId: s.id,
+                                                  conceptTitle: c.title,
+                                                  itemLabel: s.label,
+                                                  currency: c.currency,
+                                                  vatPct: c.vatPct,
+                                                  rate: s.rate,
+                                                  qty: effQty,
+                                                  calcMode: s.calcMode,
+                                                  customFormula: s.customFormula,
+                                                })
+                                              }
+                                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
+                                                isCustomFormula
+                                                  ? 'border-[#C6A15B]/65 bg-[#C6A15B]/15 text-[#E3C890]'
+                                                  : 'border-white/15 bg-[#101A28] text-[#94A3B8] hover:border-[#C6A15B]/50 hover:text-[#E3C890]'
+                                              }`}
+                                              title="Crear o editar fórmula libre (ON, OFF, Inspectors, Technicians, etc.)"
+                                            >
+                                              <FunctionSquare className="h-3 w-3" aria-hidden="true" />
+                                              fx
+                                            </button>
+                                            {isAdmin && (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  disabled={subIdx === 0}
+                                                  onClick={() => moveSubItem(c.id, subIdx, -1)}
+                                                  className="p-1 rounded text-[#64748B] hover:text-white disabled:opacity-25 cursor-pointer"
+                                                  title="Subir"
+                                                >
+                                                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={subIdx === item.subItems.length - 1}
+                                                  onClick={() => moveSubItem(c.id, subIdx, 1)}
+                                                  className="p-1 rounded text-[#64748B] hover:text-white disabled:opacity-25 cursor-pointer"
+                                                  title="Bajar"
+                                                >
+                                                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setEditingConcept(c)}
+                                                  className="p-1 rounded text-[#94A3B8] hover:text-[#C6A15B] cursor-pointer"
+                                                  title="Editar sub-servicio y concepto"
+                                                >
+                                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => deleteSubItem(c.id, s.id)}
+                                                  className="p-1 rounded text-[#64748B] hover:text-rose-400 cursor-pointer"
+                                                  title="Eliminar sub-servicio"
+                                                >
+                                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </button>
+                                              </>
                                             )}
-                                            {subComputed.isAutoLinkedCrew && (
-                                              <span className="text-[#2DD4BF] font-semibold">
-                                                (Auto Crew Change)
-                                              </span>
-                                            )}
-                                            {s.linkedSource && (
-                                              <span
-                                                className="text-[#2DD4BF]/85 font-medium truncate"
-                                                title={`Enlazado desde ${s.linkedSource}`}
-                                              >
-                                                · {s.linkedSource}
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
-
-                                        {/* Rate input */}
-                                        <div>
-                                          <input
-                                            type="number"
-                                            step="any"
-                                            aria-label={`Tarifa de ${s.label}`}
-                                            value={s.rate}
-                                            onChange={(e) =>
-                                              patchSubItem(c.id, s.id, {
-                                                rate: Number(e.target.value) || 0,
-                                              })
-                                            }
-                                            className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2.5 py-1.5 text-right font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
-                                          />
-                                        </div>
-
-                                        {/* Quantity stepper */}
-                                        <div className="flex items-center justify-center gap-1">
-                                          <button
-                                            type="button"
-                                            aria-label={`Disminuir cantidad de ${s.label}`}
-                                            onClick={() =>
-                                              patchSubItem(c.id, s.id, {
-                                                qty: Math.max(0, effQty - 1),
-                                                manualQtyOverride: !isCustomFormula,
-                                              })
-                                            }
-                                            className="h-7 w-7 rounded-md border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
-                                          >
-                                            <Minus className="h-3 w-3" aria-hidden="true" />
-                                          </button>
-                                          <input
-                                            type="number"
-                                            min={0}
-                                            step="any"
-                                            aria-label={`Cantidad de ${s.label}`}
-                                            value={effQty}
-                                            onChange={(e) =>
-                                              patchSubItem(c.id, s.id, {
-                                                qty: Math.max(0, Number(e.target.value) || 0),
-                                                manualQtyOverride: !isCustomFormula,
-                                              })
-                                            }
-                                            className="w-12 h-7 rounded-md border border-white/15 bg-[#070B10] text-center font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
-                                          />
-                                          <button
-                                            type="button"
-                                            aria-label={`Aumentar cantidad de ${s.label}`}
-                                            onClick={() =>
-                                              patchSubItem(c.id, s.id, {
-                                                qty: effQty + 1,
-                                                manualQtyOverride: !isCustomFormula,
-                                              })
-                                            }
-                                            className="h-7 w-7 rounded-md border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
-                                          >
-                                            <Plus className="h-3 w-3" aria-hidden="true" />
-                                          </button>
-                                        </div>
-
-                                        {/* Computed USD Amount */}
-                                        <div className="text-right font-mono text-[13px] font-bold text-[#C6A15B] tabular-nums whitespace-nowrap">
-                                          {subComputed.amountUsd > 0
-                                            ? fmtUsd(subComputed.amountUsd)
-                                            : '-'}
-                                        </div>
-
-                                        {/* Row Formula + Admin Actions */}
-                                        <div className="flex items-center justify-end gap-1 min-w-[78px]">
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setFormulaBuilderTarget({
-                                                conceptId: c.id,
-                                                subItemId: s.id,
-                                                conceptTitle: c.title,
-                                                itemLabel: s.label,
-                                                currency: c.currency,
-                                                vatPct: c.vatPct,
-                                                rate: s.rate,
-                                                qty: effQty,
-                                                calcMode: s.calcMode,
-                                                customFormula: s.customFormula,
-                                              })
-                                            }
-                                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                                              isCustomFormula
-                                                ? 'border-[#C6A15B]/65 bg-[#C6A15B]/15 text-[#E3C890]'
-                                                : 'border-white/15 bg-[#101A28] text-[#94A3B8] hover:border-[#C6A15B]/50 hover:text-[#E3C890]'
-                                            }`}
-                                            title="Crear o editar fórmula libre (ON, OFF, Inspectors, Technicians, etc.)"
-                                          >
-                                            <FunctionSquare className="h-3 w-3" aria-hidden="true" />
-                                            fx
-                                          </button>
-                                          {isAdmin && (
-                                            <>
-                                              <button
-                                                type="button"
-                                                disabled={subIdx === 0}
-                                                onClick={() => moveSubItem(c.id, subIdx, -1)}
-                                                className="p-1 rounded text-[#64748B] hover:text-white disabled:opacity-25 cursor-pointer"
-                                                title="Subir"
-                                              >
-                                                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                                              </button>
-                                              <button
-                                                type="button"
-                                                disabled={subIdx === item.subItems.length - 1}
-                                                onClick={() => moveSubItem(c.id, subIdx, 1)}
-                                                className="p-1 rounded text-[#64748B] hover:text-white disabled:opacity-25 cursor-pointer"
-                                                title="Bajar"
-                                              >
-                                                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                                              </button>
-                                              <button
-                                                type="button"
-                                                onClick={() => setEditingConcept(c)}
-                                                className="p-1 rounded text-[#94A3B8] hover:text-[#C6A15B] cursor-pointer"
-                                                title="Editar sub-servicio y concepto"
-                                              >
-                                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                              </button>
+                                            {!isAdmin && isCrewTransportConcept(c.id) && (
                                               <button
                                                 type="button"
                                                 onClick={() => deleteSubItem(c.id, s.id)}
                                                 className="p-1 rounded text-[#64748B] hover:text-rose-400 cursor-pointer"
-                                                title="Eliminar sub-servicio"
+                                                title="Eliminar ruta"
                                               >
                                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                               </button>
-                                            </>
-                                          )}
-                                          {!isAdmin && isCrewTransportConcept(c.id) && (
-                                            <button
-                                              type="button"
-                                              onClick={() => deleteSubItem(c.id, s.id)}
-                                              className="p-1 rounded text-[#64748B] hover:text-rose-400 cursor-pointer"
-                                              title="Eliminar ruta"
-                                            >
-                                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                            </button>
-                                          )}
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        {/* Row 2: Clean 3-column Numeric Bar (Tarifa | Cantidad | Subtotal USD) */}
+                                        <div className="pt-2 border-t border-white/8 grid grid-cols-3 gap-3 items-end">
+                                          <div>
+                                            <div className="text-[10px] font-semibold text-[#64748B] mb-1">
+                                              Tarifa ({c.currency})
+                                            </div>
+                                            <input
+                                              type="number"
+                                              step="any"
+                                              aria-label={`Tarifa de ${s.label}`}
+                                              value={s.rate}
+                                              onChange={(e) =>
+                                                patchSubItem(c.id, s.id, {
+                                                  rate: Number(e.target.value) || 0,
+                                                })
+                                              }
+                                              className="w-full h-8 rounded-lg border border-white/15 bg-[#070B10] px-2.5 text-right font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                                            />
+                                          </div>
+
+                                          <div>
+                                            <div className="text-[10px] font-semibold text-[#64748B] mb-1 text-center">
+                                              Cantidad
+                                            </div>
+                                            <div className="flex items-center justify-center gap-1">
+                                              <button
+                                                type="button"
+                                                aria-label={`Disminuir cantidad de ${s.label}`}
+                                                onClick={() =>
+                                                  patchSubItem(c.id, s.id, {
+                                                    qty: Math.max(0, effQty - 1),
+                                                    manualQtyOverride: !isCustomFormula,
+                                                  })
+                                                }
+                                                className="h-8 w-8 rounded-md border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
+                                              >
+                                                <Minus className="h-3 w-3" aria-hidden="true" />
+                                              </button>
+                                              <input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                aria-label={`Cantidad de ${s.label}`}
+                                                value={effQty}
+                                                onChange={(e) =>
+                                                  patchSubItem(c.id, s.id, {
+                                                    qty: Math.max(0, Number(e.target.value) || 0),
+                                                    manualQtyOverride: !isCustomFormula,
+                                                  })
+                                                }
+                                                className="w-14 h-8 rounded-md border border-white/15 bg-[#070B10] text-center font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                                              />
+                                              <button
+                                                type="button"
+                                                aria-label={`Aumentar cantidad de ${s.label}`}
+                                                onClick={() =>
+                                                  patchSubItem(c.id, s.id, {
+                                                    qty: effQty + 1,
+                                                    manualQtyOverride: !isCustomFormula,
+                                                  })
+                                                }
+                                                className="h-8 w-8 rounded-md border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
+                                              >
+                                                <Plus className="h-3 w-3" aria-hidden="true" />
+                                              </button>
+                                            </div>
+                                          </div>
+
+                                          <div className="text-right">
+                                            <div className="text-[10px] font-semibold text-[#64748B] mb-1">
+                                              Subtotal USD
+                                            </div>
+                                            <div className="h-8 flex items-center justify-end font-mono text-sm font-bold text-[#C6A15B] tabular-nums whitespace-nowrap">
+                                              {subComputed.amountUsd > 0
+                                                ? fmtUsd(subComputed.amountUsd)
+                                                : '-'}
+                                            </div>
+                                          </div>
                                         </div>
                                       </div>
                                     );
@@ -2177,10 +2188,10 @@ export function PdaCalculatorTab({
           </div>
         </div>
 
-        {/* ==================== RIGHT COLUMN: DATOS DE LA PDA + CREW CHANGE MENU ==================== */}
-        <aside className="rounded-2xl border border-white/10 bg-[#0C131D] shadow-xl lg:sticky lg:top-20 overflow-hidden">
+        {/* ==================== RIGHT COLUMN (50%): DATOS DE LA PDA + CREW CHANGE MENU ==================== */}
+        <aside className="min-w-0 rounded-2xl border border-white/10 bg-[#0C131D] shadow-xl lg:sticky lg:top-20 overflow-hidden">
           {/* Card Header */}
-          <div className="px-5 py-4 border-b border-white/10 bg-[#101A28] flex items-center justify-between gap-2">
+          <div className="px-5 sm:px-6 py-4 border-b border-white/10 bg-[#101A28] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Calculator className="h-4 w-4 text-[#C6A15B]" aria-hidden="true" />
               <h2 className="text-base font-bold text-white">Datos de la PDA</h2>
@@ -2190,7 +2201,7 @@ export function PdaCalculatorTab({
                 type="button"
                 id="pda-admin-edit-btn"
                 onClick={() => setAdminModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#C6A15B]/40 bg-[#C6A15B]/10 text-[#E3C890] hover:bg-[#C6A15B]/20 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg border border-[#C6A15B]/40 bg-[#C6A15B]/10 text-[#E3C890] hover:bg-[#C6A15B]/20 cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
                 Editar desplegables y rubros
@@ -2199,7 +2210,7 @@ export function PdaCalculatorTab({
           </div>
 
           {/* Segmented Mode Switcher: Gastos Básicos | Menú Alterno Crew Change */}
-          <div className="px-5 pt-3.5">
+          <div className="px-5 sm:px-6 pt-4">
             <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#070B10] border border-white/10">
               <button
                 type="button"
@@ -2239,9 +2250,9 @@ export function PdaCalculatorTab({
           </div>
 
           {/* Dedicated Prominent CLS Agreement Selector (Applies all CLS tariffs automatically) */}
-          <div className="px-5 pt-3.5">
+          <div className="px-5 sm:px-6 pt-4">
             <div
-              className={`rounded-xl border p-3 space-y-2 transition-colors ${
+              className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
                 activeClsClient
                   ? 'border-[#2DD4BF]/45 bg-[#2DD4BF]/[0.06]'
                   : 'border-[#C6A15B]/30 bg-[#070B10]'
@@ -2256,12 +2267,12 @@ export function PdaCalculatorTab({
                   Escoger Acuerdo CLS
                 </label>
                 {activeClsClient ? (
-                  <span className="text-[10px] font-semibold text-[#2DD4BF]">
+                  <span className="text-[11px] font-semibold text-[#2DD4BF]">
                     {activeClsTariffs.length} tarifa{activeClsTariffs.length === 1 ? '' : 's'} aplicada
                     {activeClsTariffs.length === 1 ? '' : 's'}
                   </span>
                 ) : (
-                  <span className="text-[10px] text-[#8FA0B5]">Tarifa directa</span>
+                  <span className="text-[11px] text-[#8FA0B5]">Tarifa directa</span>
                 )}
               </div>
               <select
@@ -2287,17 +2298,17 @@ export function PdaCalculatorTab({
                   {activeClsTariffs.slice(0, 6).map((t) => (
                     <span
                       key={t.id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0C131D] border border-white/10 text-[10px] text-[#CBD5E1]"
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0C131D] border border-white/10 text-[11px] text-[#CBD5E1]"
                       title={`${t.chapter} — ${t.optic || t.conceptEs}`}
                     >
-                      <span className="truncate max-w-[115px]">{t.optic || t.chapter}</span>
-                      <span className="font-mono font-bold text-[#2DD4BF]">
+                      <span className="truncate max-w-[160px]">{t.optic || t.chapter}</span>
+                      <span className="font-mono font-bold text-[#2DD4BF] tabular-nums">
                         ${(t.rateAmount ?? 0).toLocaleString('en-US')}
                       </span>
                     </span>
                   ))}
                   {activeClsTariffs.length > 6 && (
-                    <span className="text-[10px] text-[#8FA0B5] self-center">
+                    <span className="text-[11px] text-[#8FA0B5] self-center">
                       +{activeClsTariffs.length - 6} más
                     </span>
                   )}
@@ -2307,7 +2318,7 @@ export function PdaCalculatorTab({
           </div>
 
           {sidebarMode === 'basic' ? (
-            <div className="p-5 space-y-4">
+            <div className="p-5 sm:p-6 space-y-4">
               {/* ====== EXACT FIELD ORDER REQUESTED BY USER ====== */}
               {/* 1. PRODUCTO (WITH AUTOMATIC RECALL OF LAST SAVED PDA FOR THAT PRODUCT) */}
               <div>
@@ -2636,12 +2647,12 @@ export function PdaCalculatorTab({
               </div>
 
               {/* 9. DWT | 10. GRT | 11. LOA | 12. BEAM */}
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-dwt"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.dwt}
                     </label>
@@ -2649,7 +2660,7 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.dwt}
                       onChange={() => toggleVisibility('dwt')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
                   <input
@@ -2657,7 +2668,7 @@ export function PdaCalculatorTab({
                     type="number"
                     value={form.dwt}
                     onChange={(e) => updateForm({ dwt: Number(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                   />
                 </div>
 
@@ -2665,7 +2676,7 @@ export function PdaCalculatorTab({
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-grt"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.grt}
                     </label>
@@ -2673,7 +2684,7 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.grt}
                       onChange={() => toggleVisibility('grt')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
                   <input
@@ -2681,7 +2692,7 @@ export function PdaCalculatorTab({
                     type="number"
                     value={form.grt}
                     onChange={(e) => updateForm({ grt: Number(e.target.value) || 0 }, true)}
-                    className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                   />
                 </div>
 
@@ -2689,7 +2700,7 @@ export function PdaCalculatorTab({
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-loa"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.loa}
                     </label>
@@ -2697,7 +2708,7 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.loa}
                       onChange={() => toggleVisibility('loa')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
                   <input
@@ -2706,7 +2717,7 @@ export function PdaCalculatorTab({
                     step="any"
                     value={form.loa}
                     onChange={(e) => updateForm({ loa: Number(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                   />
                 </div>
 
@@ -2714,7 +2725,7 @@ export function PdaCalculatorTab({
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-beam"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.beam}
                     </label>
@@ -2722,7 +2733,7 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.beam}
                       onChange={() => toggleVisibility('beam')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
                   <input
@@ -2731,18 +2742,18 @@ export function PdaCalculatorTab({
                     step="any"
                     value={form.beam}
                     onChange={(e) => updateForm({ beam: Number(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                   />
                 </div>
               </div>
 
               {/* 13. QUANTITY | 14. OPS RATE | 15. PORT STAY */}
-              <div className="grid grid-cols-[1.45fr_1fr_0.95fr] gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-qty"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.quantity}
                     </label>
@@ -2750,10 +2761,10 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.quantity}
                       onChange={() => toggleVisibility('quantity')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
-                  <div className="flex gap-1">
+                  <div className="flex gap-1.5">
                     <input
                       id="pda-field-qty"
                       type="number"
@@ -2765,13 +2776,13 @@ export function PdaCalculatorTab({
                           manualPortStay: false,
                         })
                       }
-                      className="w-full min-w-0 rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                      className="w-full min-w-0 rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                     />
                     <select
                       aria-label="Unidad de cantidad"
                       value={form.quantityUnit}
                       onChange={(e) => updateForm({ quantityUnit: e.target.value })}
-                      className="rounded-lg border border-white/15 bg-[#101A28] px-1.5 py-1 text-[10px] font-semibold text-[#CBD5E1]"
+                      className="rounded-xl border border-white/15 bg-[#101A28] px-2 py-1 text-[11px] font-semibold text-[#CBD5E1] shrink-0"
                     >
                       <option value="MT">MT</option>
                       <option value="CBM">CBM</option>
@@ -2784,7 +2795,7 @@ export function PdaCalculatorTab({
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-rate"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.opsRate}
                     </label>
@@ -2792,7 +2803,7 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.opsRate}
                       onChange={() => toggleVisibility('opsRate')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
                   <input
@@ -2806,7 +2817,7 @@ export function PdaCalculatorTab({
                         manualPortStay: false,
                       })
                     }
-                    className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                   />
                 </div>
 
@@ -2814,7 +2825,7 @@ export function PdaCalculatorTab({
                   <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="pda-field-stay"
-                      className="text-[10px] font-bold text-[#94A3B8] truncate"
+                      className="text-[11px] font-bold text-[#94A3B8] truncate"
                     >
                       {L.portStay}
                     </label>
@@ -2822,7 +2833,7 @@ export function PdaCalculatorTab({
                       type="checkbox"
                       checked={form.visibility.portStay}
                       onChange={() => toggleVisibility('portStay')}
-                      className="h-3 w-3 accent-[#C6A15B] cursor-pointer"
+                      className="h-3.5 w-3.5 accent-[#C6A15B] cursor-pointer"
                     />
                   </div>
                   <input
@@ -2836,7 +2847,7 @@ export function PdaCalculatorTab({
                         manualPortStay: true,
                       })
                     }
-                    className="w-full rounded-lg border border-white/15 bg-[#070B10] px-2 py-1.5 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 font-mono text-xs text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
                   />
                 </div>
               </div>
@@ -3070,87 +3081,89 @@ export function PdaCalculatorTab({
             </div>
           ) : (
             /* ==================== ALTERNATE MENU: CREW CHANGE ==================== */
-            <div className="p-5 space-y-4">
+            <div className="p-5 sm:p-6 space-y-4">
               <div className="rounded-xl border border-[#C6A15B]/30 bg-[#C6A15B]/8 p-3.5 text-xs text-[#E3C890] leading-relaxed">
                 Indique la cantidad de personal que sube o baja. Estos valores se multiplican automáticamente en las fórmulas de <strong>Crew Charges</strong>, <strong>Husbandry Charges</strong> y <strong>DNR Migración</strong>.
               </div>
 
-              {(
-                [
-                  {
-                    key: 'crewOn' as const,
-                    label: L.crewOn,
-                    hint: 'Se multiplica en ON-Signers y Permiso/Visa INM',
-                    value: form.crewOn,
-                  },
-                  {
-                    key: 'crewOff' as const,
-                    label: L.crewOff,
-                    hint: 'Se multiplica en OFF-Signers, Visa INM y DNR',
-                    value: form.crewOff,
-                  },
-                  {
-                    key: 'inspectors' as const,
-                    label: L.inspectors,
-                    hint: 'Se multiplica en Asistencia Inspectores (Husbandry)',
-                    value: form.inspectors,
-                  },
-                  {
-                    key: 'technicians' as const,
-                    label: L.technicians,
-                    hint: 'Se multiplica en Asistencia Técnicos (Husbandry)',
-                    value: form.technicians,
-                  },
-                ]
-              ).map((item) => (
-                <div
-                  key={item.key}
-                  className="rounded-xl border border-white/10 bg-[#080D14] p-3.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-white">{item.label}</div>
-                    <div className="text-[11px] text-[#8FA0B5] mt-0.5">{item.hint}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(
+                  [
+                    {
+                      key: 'crewOn' as const,
+                      label: L.crewOn,
+                      hint: 'ON-Signers y Permiso/Visa INM',
+                      value: form.crewOn,
+                    },
+                    {
+                      key: 'crewOff' as const,
+                      label: L.crewOff,
+                      hint: 'OFF-Signers, Visa INM y DNR',
+                      value: form.crewOff,
+                    },
+                    {
+                      key: 'inspectors' as const,
+                      label: L.inspectors,
+                      hint: 'Asistencia Inspectores (Husbandry)',
+                      value: form.inspectors,
+                    },
+                    {
+                      key: 'technicians' as const,
+                      label: L.technicians,
+                      hint: 'Asistencia Técnicos (Husbandry)',
+                      value: form.technicians,
+                    },
+                  ]
+                ).map((item) => (
+                  <div
+                    key={item.key}
+                    className="rounded-xl border border-white/10 bg-[#080D14] p-3.5 flex flex-col justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white">{item.label}</div>
+                      <div className="text-[11px] text-[#8FA0B5] mt-0.5">{item.hint}</div>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={`Restar ${item.label}`}
+                        onClick={() => updateCrewCounter(item.key, item.value - 1)}
+                        className="h-8 w-8 rounded-lg border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-white cursor-pointer"
+                      >
+                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        id={`pda-crew-${item.key}`}
+                        aria-label={item.label}
+                        value={item.value}
+                        onChange={(e) => updateCrewCounter(item.key, Number(e.target.value))}
+                        className="w-16 h-8 rounded-lg border border-white/15 bg-[#070B10] text-center font-mono text-sm font-bold text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Sumar ${item.label}`}
+                        onClick={() => updateCrewCounter(item.key, item.value + 1)}
+                        className="h-8 w-8 rounded-lg border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-white cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      aria-label={`Restar ${item.label}`}
-                      onClick={() => updateCrewCounter(item.key, item.value - 1)}
-                      className="h-8 w-8 rounded-lg border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-white cursor-pointer"
-                    >
-                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      id={`pda-crew-${item.key}`}
-                      aria-label={item.label}
-                      value={item.value}
-                      onChange={(e) => updateCrewCounter(item.key, Number(e.target.value))}
-                      className="w-14 h-8 rounded-lg border border-white/15 bg-[#070B10] text-center font-mono text-sm font-bold text-white tabular-nums focus:border-[#C6A15B] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Sumar ${item.label}`}
-                      onClick={() => updateCrewCounter(item.key, item.value + 1)}
-                      className="h-8 w-8 rounded-lg border border-white/15 bg-[#101A28] hover:bg-[#19283D] flex items-center justify-center text-white cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
 
               {/* Auto-calculated Crew + Husbandry Live Summary */}
-              <div className="rounded-xl border border-white/10 bg-[#080D14] p-3.5 space-y-2">
+              <div className="rounded-xl border border-white/10 bg-[#080D14] p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#94A3B8] font-medium">Subtotal Crew Charges:</span>
+                  <span className="text-[#94A3B8] font-medium">Crew Charges:</span>
                   <span className="font-mono font-bold text-[#C6A15B] tabular-nums">
                     {fmtUsd(calc.rubros.find((r) => r.rubro.id === 'crew')?.subtotalUsd || 0)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#94A3B8] font-medium">Subtotal Husbandry Charges:</span>
+                <div className="flex items-center justify-between text-xs sm:border-l sm:border-white/10 sm:pl-3">
+                  <span className="text-[#94A3B8] font-medium">Husbandry Charges:</span>
                   <span className="font-mono font-bold text-[#C6A15B] tabular-nums">
                     {fmtUsd(calc.rubros.find((r) => r.rubro.id === 'husbandry')?.subtotalUsd || 0)}
                   </span>

@@ -256,6 +256,8 @@ export default function App() {
           setSignInModalOpen(false);
           if (requestedView === 'admin') {
             setActiveTab('admin');
+          } else {
+            setActiveTab((prev) => (prev === 'port_tariffs' ? 'pda_calculator' : prev));
           }
         }
         return;
@@ -278,12 +280,14 @@ export default function App() {
           } else if (requestedView === 'user') {
             if (resolved.role === 'admin' || resolved.role === 'user') {
               setRole('user');
+              setActiveTab((prev) => (prev === 'port_tariffs' ? 'pda_calculator' : prev));
             } else {
               setRole('public');
             }
           } else if (resolved.role !== 'public') {
             setRole(resolved.role);
             setSignInModalOpen(false);
+            setActiveTab((prev) => (prev === 'port_tariffs' ? 'pda_calculator' : prev));
           } else {
             setRole('public');
           }
