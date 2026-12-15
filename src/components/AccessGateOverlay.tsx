@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { formatGoogleAuthError } from '../lib/googleAuth';
 import type { AccessRole } from '../lib/types';
 
 interface AccessGateOverlayProps {
@@ -56,16 +57,7 @@ export function AccessGateOverlay({
     try {
       await onSignIn(inviteEmail, false);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.';
-      if (msg.includes('auth/popup-closed-by-user')) {
-        setError('Se cerró la ventana de acceso antes de completar el inicio de sesión.');
-      } else if (msg.includes('auth/unauthorized-domain')) {
-        setError(
-          'Este dominio aún no está autorizado en Firebase Authentication (Authorized domains).'
-        );
-      } else {
-        setError(msg);
-      }
+      setError(formatGoogleAuthError(err));
     } finally {
       setBusy(false);
     }
@@ -75,10 +67,9 @@ export function AccessGateOverlay({
     setBusy(true);
     setError(null);
     try {
-      await onSignOut();
       await onSignIn(inviteEmail, true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cambiar de cuenta.');
+      setError(formatGoogleAuthError(err));
     } finally {
       setBusy(false);
     }

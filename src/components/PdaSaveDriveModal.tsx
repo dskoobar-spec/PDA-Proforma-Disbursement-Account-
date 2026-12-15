@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatGoogleAuthError,
   getCachedGoogleAccessToken,
   getCurrentFirebaseUser,
   signInWithGoogleWorkspace,
@@ -120,7 +121,7 @@ export function PdaSaveDriveModal({
       setUserEmail(session.user.email ?? session.user.displayName ?? 'Cuenta Google');
       return session.accessToken;
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
+      setErrorMsg(formatGoogleAuthError(err));
       return null;
     } finally {
       setSigningIn(false);

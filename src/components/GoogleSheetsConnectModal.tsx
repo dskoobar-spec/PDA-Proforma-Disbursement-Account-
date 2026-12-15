@@ -18,6 +18,7 @@ import type { User } from 'firebase/auth';
 import { importLiveGoogleSheets, updatePortalSettings } from '../lib/api';
 import {
   clearCachedGoogleAccessToken,
+  formatGoogleAuthError,
   getCachedGoogleAccessToken,
   getCurrentFirebaseUser,
   signInWithGoogleWorkspace,
@@ -187,11 +188,7 @@ export function GoogleSheetsConnectModal({
         extractDriveFolderId(urlInput) || DEFAULT_TARIFF_DRIVE_FOLDER_ID;
       await openDriveFolder(session.accessToken, folderId);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo iniciar sesión con Google. Permita la ventana emergente e intente nuevamente.'
-      );
+      setError(formatGoogleAuthError(err, { allowLocalExcelHint: true }));
     } finally {
       setBusyAction(null);
     }
