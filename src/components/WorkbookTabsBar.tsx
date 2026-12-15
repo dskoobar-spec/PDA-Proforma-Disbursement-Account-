@@ -50,12 +50,18 @@ export function WorkbookTabsBar({
   if (role !== 'public') {
     tabs.push({
       id: 'pda_calculator',
-      label: 'Calculadora PDA',
+      label: 'PDA',
       icon: Calculator,
     });
   }
 
   tabs.push(
+    {
+      id: 'port_tariffs',
+      label: 'Portuarios',
+      count: counts.portTariffs,
+      icon: Anchor,
+    },
     {
       id: 'agency',
       label: 'Agenciamiento',
@@ -85,26 +91,18 @@ export function WorkbookTabsBar({
   if (role !== 'public') {
     tabs.push({
       id: 'pda_control',
-      label: 'Control de PDA',
+      label: 'Control PDA',
       count: counts.pdaRecords,
       icon: ClipboardList,
     });
   }
 
-  tabs.push(
-    {
-      id: 'port_tariffs',
-      label: 'Gastos Portuarios',
-      count: counts.portTariffs,
-      icon: Anchor,
-    },
-    {
-      id: 'agreements',
-      label: 'Acuerdos CLS',
-      count: counts.agreements,
-      icon: FileText,
-    }
-  );
+  tabs.push({
+    id: 'agreements',
+    label: 'Acuerdos CLS',
+    count: counts.agreements,
+    icon: FileText,
+  });
 
   if (role === 'admin') {
     tabs.push({

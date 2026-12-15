@@ -16,11 +16,11 @@ interface TopBarProps {
 }
 
 const PUBLIC_NAV_ITEMS: Array<{ id: WorkbookTab; label: string }> = [
+  { id: 'port_tariffs', label: 'Portuarios' },
   { id: 'agency', label: 'Agenciamiento' },
   { id: 'husbandry', label: 'Husbandry' },
   { id: 'crew_change', label: 'Crew Change' },
   { id: 'cls_tariffs', label: 'Tarifas CLS' },
-  { id: 'port_tariffs', label: 'Portuarios' },
 ];
 
 export function TopBar({
@@ -40,12 +40,12 @@ export function TopBar({
       ? PUBLIC_NAV_ITEMS
       : [
           { id: 'pda_calculator', label: 'PDA' },
+          { id: 'port_tariffs', label: 'Portuarios' },
           { id: 'agency', label: 'Agenciamiento' },
           { id: 'husbandry', label: 'Husbandry' },
           { id: 'crew_change', label: 'Crew Change' },
           { id: 'cls_tariffs', label: 'Tarifas CLS' },
           { id: 'pda_control', label: 'Control PDA' },
-          { id: 'port_tariffs', label: 'Portuarios' },
         ];
 
   const canSwitchRoles = !isLockedPublicLink && maxAuthorizedRole !== 'public';
@@ -56,7 +56,7 @@ export function TopBar({
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
-          onClick={() => onSelectTab(role !== 'public' ? 'pda_calculator' : 'agency')}
+          onClick={() => onSelectTab(role !== 'public' ? 'pda_calculator' : 'port_tariffs')}
           className="flex items-center gap-2 text-white hover:text-[#D5B26E] transition-colors shrink-0 whitespace-nowrap cursor-pointer"
         >
           <Anchor className="h-5 w-5 text-[#C6A15B] shrink-0" aria-hidden="true" />
