@@ -1101,8 +1101,19 @@ export function createDefaultPdaFormData(defaultRoe = 19.5, defaultPortId = 'coa
       roe: true,
       eta: true,
     },
+    enabledRubros: {
+      port: true,
+      crew: true,
+      husbandry: true,
+      agency: true,
+    },
     customFields: [],
   };
+}
+
+export function isRubroEnabled(form: PdaFormData, rubroId: string): boolean {
+  if (!form.enabledRubros) return true;
+  return form.enabledRubros[rubroId] !== false;
 }
 
 export interface PdaFormulaVariableDef {
@@ -1933,15 +1944,17 @@ export function calculatePda(
   });
 
   const computedRubros: PdaComputedRubro[] = rubros.map((rubro) => {
+    const enabled = isRubroEnabled(form, rubro.id);
     const rubroConcepts = computedConcepts.filter((c) => c.concept.rubroId === rubro.id);
-    const subtotalUsd = round2(
-      rubroConcepts.reduce((acc, c) => acc + (c.concept.active ? c.totalUsd : 0), 0)
-    );
-    const subtotalMxn = round2(
-      rubroConcepts.reduce((acc, c) => acc + (c.concept.active ? c.totalMxn : 0), 0)
-    );
+    const subtotalUsd = enabled
+      ? round2(rubroConcepts.reduce((acc, c) => acc + (c.concept.active ? c.totalUsd : 0), 0))
+      : 0;
+    const subtotalMxn = enabled
+      ? round2(rubroConcepts.reduce((acc, c) => acc + (c.concept.active ? c.totalMxn : 0), 0))
+      : 0;
     return {
       rubro,
+      enabled,
       concepts: rubroConcepts,
       subtotalUsd,
       subtotalMxn,

@@ -434,6 +434,10 @@ export function PdaCalculatorTab({
         ...base.visibility,
         ...(rec.formData?.visibility || {}),
       },
+      enabledRubros: {
+        ...(base.enabledRubros || {}),
+        ...(rec.formData?.enabledRubros || {}),
+      },
       customFields: Array.isArray(rec.formData?.customFields)
         ? rec.formData.customFields
         : [],
@@ -665,6 +669,26 @@ export function PdaCalculatorTab({
     setExpandedRubroIds((prev) => ({ ...prev, [rubroId]: !prev[rubroId] }));
   }
 
+  function toggleRubroEnabled(rubroId: string) {
+    const currentlyEnabled = form.enabledRubros?.[rubroId] !== false;
+    const nextEnabled = !currentlyEnabled;
+    setForm((prev) => ({
+      ...prev,
+      enabledRubros: {
+        port: true,
+        crew: true,
+        husbandry: true,
+        agency: true,
+        ...(prev.enabledRubros || {}),
+        [rubroId]: nextEnabled,
+      },
+    }));
+    setExpandedRubroIds((prev) => ({
+      ...prev,
+      [rubroId]: nextEnabled ? true : false,
+    }));
+  }
+
   function toggleAllRubros(expand: boolean) {
     if (!expand) {
       setExpandedRubroIds({});
@@ -672,7 +696,9 @@ export function PdaCalculatorTab({
     }
     const next: Record<string, boolean> = {};
     for (const r of calc.rubros) {
-      next[r.rubro.id] = true;
+      if (r.enabled) {
+        next[r.rubro.id] = true;
+      }
     }
     setExpandedRubroIds(next);
   }
@@ -1141,7 +1167,8 @@ export function PdaCalculatorTab({
         ? [learnedRate, ...opsRates.filter((r) => r.id !== learnedRate.id)]
         : opsRates;
 
-      // 2. Write Historial_PDA & Rates_Productos_Puerto into the SAME Master Google Sheet as Tariffs!
+      // 2. Write Historial_PDA & Rates_Productos_Puerto into the SAME Master Workbook in Drive (Google Sheet or Excel .xlsx)!
+      let syncedBookLabel = 'libro conectado en Google Drive';
       if (opts.syncToMasterSheet) {
         if (opts.masterSheetId) {
           const synced = await syncPdaAndRatesToMasterSheet(opts.accessToken, opts.masterSheetId, {
@@ -1149,6 +1176,10 @@ export function PdaCalculatorTab({
             opsRates: allRatesForSheet,
           });
           sheetUrl = synced.spreadsheetUrl;
+          syncedBookLabel =
+            synced.fileKind === 'drive_excel'
+              ? `Excel en Drive "${synced.title}"`
+              : `Google Sheet "${synced.title}"`;
         } else {
           // No Master Sheet linked yet: create ONE unified workbook (Tariffs + Historial_PDA + Rates)
           const portTariffs = allTariffs.filter((t) => t.tariffCategory === 'port');
@@ -1175,6 +1206,7 @@ export function PdaCalculatorTab({
             },
           });
           sheetUrl = createdMaster.spreadsheetUrl;
+          syncedBookLabel = `libro maestro "${createdMaster.title}"`;
         }
 
         if (sheetUrl && sheetUrl !== settings.sheetsSpreadsheetUrl) {
@@ -1198,10 +1230,12 @@ export function PdaCalculatorTab({
       setAutoLoadedRecord(updated);
       setSaveDriveModalOpen(false);
       onNotify(
-        `PDA y rate de ${form.product} guardados en BD${opts.syncToMasterSheet ? ', libro maestro Google Sheets' : ''}${opts.uploadPdf ? ` y PDF en Drive (${opts.folderName || 'Mi Unidad'})` : ''}.`
+        `PDA y rate de ${form.product} guardados en BD${opts.syncToMasterSheet ? ` y actualizados en tiempo real en ${syncedBookLabel}` : ''}${opts.uploadPdf ? ` + PDF en Drive (${opts.folderName || 'Mi Unidad'})` : ''}.`
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Error al guardar en Google Sheets/Drive.');
+      const msg = err instanceof Error ? err.message : 'Error al guardar en Google Sheets/Drive.';
+      onNotify(msg);
+      throw err;
     } finally {
       setSavingSheet(false);
     }
@@ -1316,7 +1350,7 @@ export function PdaCalculatorTab({
             </div>
           </div>
 
-          {/* 2. Rubros Summary Strip (Port / Crew / Husbandry / Agency) — click to toggle section */}
+          {/* 2. Rubros Master Selector Strip (Port / Crew / Husbandry / Agency) — independent checkbox per rubro */}
           <div
             className="grid border-b border-white/10 bg-[#0A1018] divide-y sm:divide-y-0 sm:divide-x divide-white/10"
             style={{
@@ -1324,31 +1358,78 @@ export function PdaCalculatorTab({
             }}
           >
             {calc.rubros.map((r) => {
-              const isOpen = Boolean(expandedRubroIds[r.rubro.id]);
+              const isOpen = r.enabled && Boolean(expandedRubroIds[r.rubro.id]);
               return (
-                <button
+                <div
                   key={r.rubro.id}
-                  type="button"
-                  onClick={() => toggleRubroExpand(r.rubro.id)}
-                  aria-expanded={isOpen}
-                  className={`px-3 py-3 text-left transition-colors cursor-pointer group min-w-0 ${
-                    isOpen ? 'bg-[#121D2D]/80' : 'hover:bg-white/[0.03]'
+                  className={`px-3 py-3 text-left transition-colors min-w-0 flex flex-col justify-between ${
+                    !r.enabled
+                      ? 'bg-[#070B10]/60 opacity-55 hover:opacity-80'
+                      : isOpen
+                        ? 'bg-[#121D2D]/80'
+                        : 'hover:bg-white/[0.03]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[11px] font-medium text-[#8FA0B5] group-hover:text-white truncate transition-colors">
-                      {r.rubro.title}
-                    </span>
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5 text-[#C6A15B] shrink-0" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 text-[#64748B] group-hover:text-[#C6A15B] shrink-0" aria-hidden="true" />
+                    <label
+                      className="inline-flex items-center gap-1.5 min-w-0 cursor-pointer"
+                      title={
+                        r.enabled
+                          ? `Desactivar ${r.rubro.title} de la PDA`
+                          : `Activar ${r.rubro.title} en la PDA`
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        id={`pda-rubro-toggle-${r.rubro.id}`}
+                        checked={r.enabled}
+                        onChange={() => toggleRubroEnabled(r.rubro.id)}
+                        className="h-3.5 w-3.5 rounded accent-[#C6A15B] cursor-pointer shrink-0"
+                      />
+                      <span
+                        className={`text-[11px] font-semibold truncate transition-colors ${
+                          r.enabled ? 'text-[#E2E8F0]' : 'text-[#64748B] line-through'
+                        }`}
+                      >
+                        {r.rubro.title}
+                      </span>
+                    </label>
+                    {r.enabled && (
+                      <button
+                        type="button"
+                        onClick={() => toggleRubroExpand(r.rubro.id)}
+                        aria-expanded={isOpen}
+                        aria-label={`Desplegar ${r.rubro.title}`}
+                        className="p-0.5 rounded text-[#64748B] hover:text-[#C6A15B] cursor-pointer shrink-0"
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-[#C6A15B]" aria-hidden="true" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
                     )}
                   </div>
-                  <div className="mt-1 font-mono text-sm xl:text-[15px] font-bold text-white tabular-nums truncate">
-                    {fmtUsd(r.subtotalUsd)}
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      r.enabled
+                        ? toggleRubroExpand(r.rubro.id)
+                        : toggleRubroEnabled(r.rubro.id)
+                    }
+                    className="mt-1.5 text-left cursor-pointer w-full"
+                  >
+                    {r.enabled ? (
+                      <div className="font-mono text-sm xl:text-[15px] font-bold text-white tabular-nums truncate">
+                        {fmtUsd(r.subtotalUsd)}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] font-medium text-[#64748B] truncate">
+                        Omitido en PDA
+                      </div>
+                    )}
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -1412,81 +1493,104 @@ export function PdaCalculatorTab({
           </div>
 
           {/* 4. Collapsible Rubro Sections & Concept Rows (independent from inner sub-item lists) */}
-          <div className="px-5 py-2.5 bg-[#0A111B] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[#8FA0B5]">
-              Despliega solo los rubros que necesites editar ({calc.rubros.filter((r) => Boolean(expandedRubroIds[r.rubro.id])).length}/{calc.rubros.length} abiertos)
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  toggleAllRubros(
-                    calc.rubros.some((r) => !expandedRubroIds[r.rubro.id])
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white/5 hover:bg-white/10 text-[#CBD5E1] border border-white/10 transition-colors cursor-pointer"
-              >
-                {calc.rubros.some((r) => !expandedRubroIds[r.rubro.id]) ? (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5 text-[#C6A15B]" aria-hidden="true" />
-                    Desplegar todos
-                  </>
-                ) : (
-                  <>
-                    <ChevronRight className="h-3.5 w-3.5 text-[#C6A15B]" aria-hidden="true" />
-                    Contraer todos
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            {calc.rubros.map((rubroBlock) => {
-              const isRubroExpanded = Boolean(expandedRubroIds[rubroBlock.rubro.id]);
-              const activeCount = rubroBlock.concepts.filter((item) => item.concept.active).length;
-              const totalCount = rubroBlock.concepts.length;
-
-              return (
-              <div key={rubroBlock.rubro.id} className="border-b border-white/10 last:border-b-0">
-                {/* Black Label Collapsible Rubro Header Bar (Clean 2-row rhythm for 50/50 split) */}
-                <div
-                  className={`bg-[#121D2D] ${isRubroExpanded ? 'border-b border-white/10' : ''} text-white px-4 py-3 space-y-2 transition-colors`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleRubroExpand(rubroBlock.rubro.id)}
-                      aria-expanded={isRubroExpanded}
-                      className="min-w-0 flex-1 flex items-center gap-2.5 text-left cursor-pointer group"
-                    >
-                      <span
-                        className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                          isRubroExpanded
-                            ? 'bg-[#C6A15B]/15 border-[#C6A15B]/45 text-[#C6A15B]'
-                            : 'bg-white/5 border-white/10 text-[#94A3B8] group-hover:text-white group-hover:border-white/25'
-                        }`}
+          {(() => {
+            const enabledRubrosList = calc.rubros.filter((r) => r.enabled);
+            const anyCollapsed = enabledRubrosList.some((r) => !expandedRubroIds[r.rubro.id]);
+            return (
+              <>
+                <div className="px-5 py-2.5 bg-[#0A111B] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#8FA0B5]">
+                    Rubros activos en PDA: <strong className="text-white">{enabledRubrosList.length}/{calc.rubros.length}</strong> · Despliega para elegir conceptos ({enabledRubrosList.filter((r) => Boolean(expandedRubroIds[r.rubro.id])).length}/{enabledRubrosList.length} abiertos)
+                  </span>
+                  {enabledRubrosList.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleAllRubros(anyCollapsed)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white/5 hover:bg-white/10 text-[#CBD5E1] border border-white/10 transition-colors cursor-pointer"
                       >
-                        {isRubroExpanded ? (
-                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        {anyCollapsed ? (
+                          <>
+                            <ChevronDown className="h-3.5 w-3.5 text-[#C6A15B]" aria-hidden="true" />
+                            Desplegar activos
+                          </>
                         ) : (
-                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                          <>
+                            <ChevronRight className="h-3.5 w-3.5 text-[#C6A15B]" aria-hidden="true" />
+                            Contraer todos
+                          </>
                         )}
-                      </span>
-                      <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <h3 className="text-sm font-bold tracking-tight text-white group-hover:text-[#F8FAFC]">
-                          {rubroBlock.rubro.title}
-                        </h3>
-                        <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
-                          · {activeCount}/{totalCount} activos
-                        </span>
-                      </div>
-                    </button>
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-                    <span className="font-mono text-sm font-bold text-[#C6A15B] tabular-nums shrink-0 whitespace-nowrap">
-                      {fmtUsd(rubroBlock.subtotalUsd)} USD
-                    </span>
-                  </div>
+                <div>
+                  {enabledRubrosList.length === 0 ? (
+                    <div className="px-6 py-10 text-center space-y-2 bg-[#080D14]">
+                      <div className="text-sm font-semibold text-white">
+                        Ningún rubro activado en esta PDA
+                      </div>
+                      <p className="text-xs text-[#8FA0B5] max-w-md mx-auto">
+                        Marca la casilla de <strong>Port Charges</strong>, <strong>Crew Charges</strong>, <strong>Husbandry Charges</strong> o <strong>Agency Charges</strong> en la barra superior para incluirlo en la Proforma.
+                      </p>
+                    </div>
+                  ) : (
+                    enabledRubrosList.map((rubroBlock) => {
+                      const isRubroExpanded = Boolean(expandedRubroIds[rubroBlock.rubro.id]);
+                      const activeCount = rubroBlock.concepts.filter((item) => item.concept.active).length;
+                      const totalCount = rubroBlock.concepts.length;
+
+                      return (
+                      <div key={rubroBlock.rubro.id} className="border-b border-white/10 last:border-b-0">
+                        {/* Black Label Collapsible Rubro Header Bar (Clean 2-row rhythm for 50/50 split) */}
+                        <div
+                          className={`bg-[#121D2D] ${isRubroExpanded ? 'border-b border-white/10' : ''} text-white px-4 py-3 space-y-2 transition-colors`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={rubroBlock.enabled}
+                                onChange={() => toggleRubroEnabled(rubroBlock.rubro.id)}
+                                aria-label={`Incluir rubro ${rubroBlock.rubro.title} en la PDA`}
+                                title={`Activar/desactivar todo ${rubroBlock.rubro.title} sin perder la selección interna`}
+                                className="h-4 w-4 rounded accent-[#C6A15B] cursor-pointer shrink-0"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => toggleRubroExpand(rubroBlock.rubro.id)}
+                                aria-expanded={isRubroExpanded}
+                                className="min-w-0 flex-1 flex items-center gap-2.5 text-left cursor-pointer group"
+                              >
+                                <span
+                                  className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                                    isRubroExpanded
+                                      ? 'bg-[#C6A15B]/15 border-[#C6A15B]/45 text-[#C6A15B]'
+                                      : 'bg-white/5 border-white/10 text-[#94A3B8] group-hover:text-white group-hover:border-white/25'
+                                  }`}
+                                >
+                                  {isRubroExpanded ? (
+                                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                                  )}
+                                </span>
+                                <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                  <h3 className="text-sm font-bold tracking-tight text-white group-hover:text-[#F8FAFC]">
+                                    {rubroBlock.rubro.title}
+                                  </h3>
+                                  <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
+                                    · {activeCount}/{totalCount} activos
+                                  </span>
+                                </div>
+                              </button>
+                            </div>
+
+                            <span className="font-mono text-sm font-bold text-[#C6A15B] tabular-nums shrink-0 whitespace-nowrap">
+                              {fmtUsd(rubroBlock.subtotalUsd)} USD
+                            </span>
+                          </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pl-9">
                     <span className="text-[11px] text-[#8FA0B5] truncate">
@@ -2171,8 +2275,11 @@ export function PdaCalculatorTab({
                 )}
               </div>
               );
-            })}
+            }))}
           </div>
+              </>
+            );
+          })()}
 
           {/* 5. Bottom Grand Total Estimate Bar */}
           <div className="bg-[#101B2B] border-t border-white/10 text-white px-5 sm:px-7 py-4 flex flex-wrap items-center justify-between gap-3">
@@ -3186,6 +3293,16 @@ export function PdaCalculatorTab({
                 <button
                   type="button"
                   onClick={() => {
+                    setForm((prev) => ({
+                      ...prev,
+                      enabledRubros: {
+                        port: true,
+                        agency: true,
+                        ...(prev.enabledRubros || {}),
+                        crew: true,
+                        husbandry: true,
+                      },
+                    }));
                     setExpandedRubroIds((prev) => ({
                       ...prev,
                       crew: true,

@@ -67,6 +67,8 @@ export function extractSpreadsheetId(input: string): string | null {
   if (urlMatch?.[1]) return urlMatch[1];
   const fileMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9-_]+)/);
   if (fileMatch?.[1]) return fileMatch[1];
+  const openIdMatch = trimmed.match(/[?&]id=([a-zA-Z0-9-_]+)/);
+  if (openIdMatch?.[1]) return openIdMatch[1];
   if (!trimmed.includes('/folders/') && /^[a-zA-Z0-9-_]{20,}$/.test(trimmed)) return trimmed;
   return null;
 }
@@ -96,6 +98,16 @@ export function isExcelOrCsvMime(mimeType: string, name = ''): boolean {
     lower.endsWith('.xlsx') ||
     lower.endsWith('.xls') ||
     lower.endsWith('.csv')
+  );
+}
+
+export function isDriveExcelMime(mimeType: string, name = ''): boolean {
+  const lower = name.toLowerCase();
+  return (
+    mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    mimeType === 'application/vnd.ms-excel' ||
+    lower.endsWith('.xlsx') ||
+    lower.endsWith('.xls')
   );
 }
 
@@ -965,21 +977,134 @@ export function buildOpsRatesSheetRows(
   ];
 }
 
+interface DriveFileMeta {
+  id: string;
+  name: string;
+  mimeType: string;
+  webViewLink: string;
+}
+
+async function getDriveFileMeta(accessToken: string, fileId: string): Promise<DriveFileMeta> {
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+    fileId
+  )}?fields=id,name,mimeType,webViewLink&supportsAllDrives=true`;
+  const meta = await googleApiFetch<{
+    id: string;
+    name?: string;
+    mimeType?: string;
+    webViewLink?: string;
+  }>(url, accessToken);
+  return {
+    id: meta.id || fileId,
+    name: meta.name || 'Libro Maestro ISS',
+    mimeType: meta.mimeType || '',
+    webViewLink: meta.webViewLink || `https://drive.google.com/file/d/${fileId}/view`,
+  };
+}
+
+/**
+ * Updates specific sheets inside an existing Office Excel (.xlsx/.xls) file stored in Google Drive
+ * in-place via Drive API v3, preserving every other tariff sheet untouched.
+ */
+async function updateDriveExcelWorkbookSheets(
+  accessToken: string,
+  fileMeta: DriveFileMeta,
+  sheetsToWrite: Array<{ title: string; rows: Array<Array<string | number>> }>
+): Promise<{
+  spreadsheetId: string;
+  spreadsheetUrl: string;
+  title: string;
+  tabsWritten: string[];
+  totalRows: number;
+}> {
+  const downloadUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+    fileMeta.id
+  )}?alt=media&supportsAllDrives=true`;
+  const downloadRes = await fetch(downloadUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (downloadRes.status === 401) {
+    throw new Error('La sesión de Google expiró. Haga clic nuevamente en "Sign in with Google".');
+  }
+  if (!downloadRes.ok) {
+    throw new Error(
+      `No se pudo leer "${fileMeta.name}" desde Google Drive (${downloadRes.status}).`
+    );
+  }
+
+  const buffer = await downloadRes.arrayBuffer();
+  const wb = XLSX.read(buffer, { type: 'array' });
+
+  for (const sheet of sheetsToWrite) {
+    const safeTitle = sheet.title.slice(0, 31);
+    const existingName = wb.SheetNames.find(
+      (n) => n.trim().toLowerCase() === safeTitle.trim().toLowerCase()
+    );
+    const targetName = existingName || safeTitle;
+    const ws = XLSX.utils.aoa_to_sheet(sheet.rows);
+    wb.Sheets[targetName] = ws;
+    if (!existingName) {
+      wb.SheetNames.push(targetName);
+    }
+  }
+
+  const outArray = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  const uploadUrl = `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(
+    fileMeta.id
+  )}?uploadType=media&supportsAllDrives=true&fields=id,name,webViewLink`;
+
+  const uploadRes = await fetch(uploadUrl, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+    body: new Uint8Array(outArray),
+  });
+
+  if (uploadRes.status === 401) {
+    throw new Error('La sesión de Google expiró. Vuelva a iniciar sesión con Google.');
+  }
+  if (uploadRes.status === 403) {
+    const errBody = await uploadRes.json().catch(() => ({}));
+    const detail = (errBody as { error?: { message?: string } })?.error?.message;
+    throw new Error(
+      detail
+        ? `Sin permiso de escritura en "${fileMeta.name}": ${detail}`
+        : `Sin permiso de escritura sobre "${fileMeta.name}" en Google Drive. Verifique que su cuenta tenga rol de Editor.`
+    );
+  }
+  if (!uploadRes.ok) {
+    const errBody = await uploadRes.json().catch(() => ({}));
+    const detail = (errBody as { error?: { message?: string } })?.error?.message;
+    throw new Error(
+      detail || `No se pudo actualizar "${fileMeta.name}" en Google Drive (${uploadRes.status}).`
+    );
+  }
+
+  const uploaded = (await uploadRes.json().catch(() => ({}))) as {
+    id?: string;
+    name?: string;
+    webViewLink?: string;
+  };
+  const totalRows = sheetsToWrite.reduce((acc, s) => acc + Math.max(0, s.rows.length - 1), 0);
+
+  return {
+    spreadsheetId: uploaded.id || fileMeta.id,
+    spreadsheetUrl: uploaded.webViewLink || fileMeta.webViewLink,
+    title: uploaded.name || fileMeta.name,
+    tabsWritten: sheetsToWrite.map((s) => s.title),
+    totalRows,
+  };
+}
+
 export async function writePortalToGoogleSheet(
   accessToken: string,
   spreadsheetId: string,
   payload: PortalToSheetsWritePayload
 ): Promise<{ tabsWritten: string[]; totalRows: number }> {
-  const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    spreadsheetId
-  )}?fields=sheets.properties(title)`;
-  const meta = await googleApiFetch<{
-    sheets?: Array<{ properties?: { title?: string } }>;
-  }>(metaUrl, accessToken);
-
-  const existingTitles = new Set(
-    (meta.sheets ?? []).map((s) => s.properties?.title ?? '').filter(Boolean)
-  );
+  const fileMeta = await getDriveFileMeta(accessToken, spreadsheetId).catch(() => null);
 
   const sheetsToWrite: Array<{ title: string; rows: Array<Array<string | number>> }> = [
     {
@@ -1152,6 +1277,25 @@ export async function writePortalToGoogleSheet(
       rows: buildOpsRatesSheetRows(payload.opsRates),
     });
   }
+
+  if (fileMeta && isDriveExcelMime(fileMeta.mimeType, fileMeta.name)) {
+    const updated = await updateDriveExcelWorkbookSheets(accessToken, fileMeta, sheetsToWrite);
+    return {
+      tabsWritten: updated.tabsWritten,
+      totalRows: updated.totalRows,
+    };
+  }
+
+  const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+    spreadsheetId
+  )}?fields=sheets.properties(title)`;
+  const meta = await googleApiFetch<{
+    sheets?: Array<{ properties?: { title?: string } }>;
+  }>(metaUrl, accessToken);
+
+  const existingTitles = new Set(
+    (meta.sheets ?? []).map((s) => s.properties?.title ?? '').filter(Boolean)
+  );
 
   const missingTitles = sheetsToWrite
     .map((s) => s.title)
@@ -1422,6 +1566,7 @@ export async function createOfficialPdaGoogleSheet(
   rows.push(['']);
 
   for (const r of params.calc.rubros) {
+    if (r.enabled === false) continue;
     const activeItems = r.concepts.filter((c) => c.concept.active && c.totalUsd > 0);
     if (activeItems.length === 0) continue;
     rows.push([r.rubro.pdfHeader || r.rubro.title, 'Remarks', 'USD', 'MXN']);
@@ -1492,8 +1637,9 @@ export async function createOfficialPdaGoogleSheet(
 }
 
 /**
- * Syncs Historial_PDA and Rates_Productos_Puerto tabs inside the SAME Master Google Sheet
- * workbook that already holds all port/service tariffs (no extra spreadsheets created!).
+ * Syncs Historial_PDA and Rates_Productos_Puerto tabs inside the SAME Master Workbook in Google Drive
+ * that already holds all port/service tariffs — works seamlessly for BOTH native Google Sheets
+ * and Office Excel (.xlsx) files stored in Google Drive (no duplicate files created!).
  */
 export async function syncPdaAndRatesToMasterSheet(
   accessToken: string,
@@ -1508,7 +1654,34 @@ export async function syncPdaAndRatesToMasterSheet(
   title: string;
   pdaCount: number;
   ratesCount: number;
+  fileKind: 'google_sheet' | 'drive_excel';
 }> {
+  const tabsToWrite = [
+    {
+      title: MASTER_PDA_HISTORY_TAB,
+      rows: buildPdaHistorySheetRows(params.pdaRecords),
+    },
+    {
+      title: MASTER_PRODUCT_RATES_TAB,
+      rows: buildOpsRatesSheetRows(params.opsRates),
+    },
+  ];
+
+  // Inspect file MIME type via Drive API v3 first so Office Excel (.xlsx) workbooks
+  // are updated directly via Drive API instead of failing on Sheets API v4.
+  const fileMeta = await getDriveFileMeta(accessToken, spreadsheetId).catch(() => null);
+  if (fileMeta && isDriveExcelMime(fileMeta.mimeType, fileMeta.name)) {
+    const updated = await updateDriveExcelWorkbookSheets(accessToken, fileMeta, tabsToWrite);
+    return {
+      spreadsheetId: updated.spreadsheetId,
+      spreadsheetUrl: updated.spreadsheetUrl,
+      title: updated.title,
+      pdaCount: params.pdaRecords.length,
+      ratesCount: params.opsRates.length,
+      fileKind: 'drive_excel',
+    };
+  }
+
   const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
   )}?fields=spreadsheetId,properties.title,spreadsheetUrl,sheets.properties(title)`;
@@ -1523,17 +1696,6 @@ export async function syncPdaAndRatesToMasterSheet(
   const existingTitles = new Set(
     (meta.sheets ?? []).map((s) => s.properties?.title ?? '').filter(Boolean)
   );
-
-  const tabsToWrite = [
-    {
-      title: MASTER_PDA_HISTORY_TAB,
-      rows: buildPdaHistorySheetRows(params.pdaRecords),
-    },
-    {
-      title: MASTER_PRODUCT_RATES_TAB,
-      rows: buildOpsRatesSheetRows(params.opsRates),
-    },
-  ];
 
   const missingTitles = tabsToWrite
     .map((t) => t.title)
@@ -1589,6 +1751,7 @@ export async function syncPdaAndRatesToMasterSheet(
     title: meta.properties?.title || 'Libro Maestro ISS',
     pdaCount: params.pdaRecords.length,
     ratesCount: params.opsRates.length,
+    fileKind: 'google_sheet',
   };
 }
 

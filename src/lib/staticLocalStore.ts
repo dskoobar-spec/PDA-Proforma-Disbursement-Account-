@@ -1234,6 +1234,7 @@ export const staticStore = {
       updatedAt: now,
     };
     db.pdaRecords.unshift(record);
+    saveDb(db);
 
     let learnedRate: PdaOpsRateRecord | null = null;
     const fd = payload.formData;
@@ -1250,8 +1251,6 @@ export const staticStore = {
         quantityUnit: fd.quantityUnit || 'MT',
         notes: `Aprendido de PDA ${payload.vesselName || 'TBN'}`,
       });
-    } else {
-      saveDb(db);
     }
 
     return { record, opsRate: learnedRate };

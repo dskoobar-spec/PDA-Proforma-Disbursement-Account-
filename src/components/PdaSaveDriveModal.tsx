@@ -19,6 +19,7 @@ import {
 import {
   extractDriveFolderId,
   extractSpreadsheetId,
+  isDriveExcelMime,
   isGoogleSpreadsheetMime,
   listGoogleDriveFolders,
   listGoogleSpreadsheets,
@@ -139,7 +140,9 @@ export function PdaSaveDriveModal({
     setLoadingSheets(true);
     try {
       const all = await listGoogleSpreadsheets(token);
-      setSheetsList(all.filter((f) => isGoogleSpreadsheetMime(f.mimeType)));
+      setSheetsList(
+        all.filter((f) => isGoogleSpreadsheetMime(f.mimeType) || isDriveExcelMime(f.mimeType, f.name))
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'No se pudieron listar libros de Google Sheets.'
@@ -192,16 +195,24 @@ export function PdaSaveDriveModal({
     if (cleanUrl !== initialFolderUrl || cleanName !== initialFolderName) {
       await onSaveFolderConfig(cleanUrl, cleanName).catch(() => {});
     }
-    await onConfirmSaveDbAndDrive({
-      accessToken: token,
-      masterSheetUrl: masterSheetUrl.trim(),
-      masterSheetId: parsedMasterSheetId,
-      syncToMasterSheet,
-      folderId: parsedFolderId,
-      folderUrl: cleanUrl,
-      folderName: cleanName,
-      uploadPdf,
-    });
+    try {
+      await onConfirmSaveDbAndDrive({
+        accessToken: token,
+        masterSheetUrl: masterSheetUrl.trim(),
+        masterSheetId: parsedMasterSheetId,
+        syncToMasterSheet,
+        folderId: parsedFolderId,
+        folderUrl: cleanUrl,
+        folderName: cleanName,
+        uploadPdf,
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo sincronizar con el libro en Google Drive. Intente nuevamente.'
+      );
+    }
   }
 
   return (
@@ -308,11 +319,11 @@ export function PdaSaveDriveModal({
               />
               <div>
                 <div className="text-xs font-bold text-white">
-                  Guardar en el mismo libro maestro de Google Sheets (Tarifario + PDAs + Rates)
+                  Actualizar en tiempo real el mismo libro de tarifas en Google Drive (Google Sheet o Excel .xlsx)
                 </div>
                 <p className="text-[11px] text-[#94A3B8] mt-0.5">
                   Actualiza las pestañas <span className="font-mono text-[#2DD4BF]">{MASTER_PDA_HISTORY_TAB}</span> y{' '}
-                  <span className="font-mono text-[#2DD4BF]">{MASTER_PRODUCT_RATES_TAB}</span> dentro del mismo libro donde viven tus tarifas (sin crear hojas sueltas).
+                  <span className="font-mono text-[#2DD4BF]">{MASTER_PRODUCT_RATES_TAB}</span> directamente dentro del mismo archivo conectado de tus tarifas (compatible con Google Sheets y Excel .xlsx en Drive).
                 </p>
               </div>
             </label>
@@ -325,7 +336,7 @@ export function PdaSaveDriveModal({
                     id="pda-master-sheet-input"
                     value={masterSheetUrl}
                     onChange={(e) => setMasterSheetUrl(e.target.value)}
-                    placeholder="Enlace de tu Google Sheet del Tarifario (si queda vacío se crea 1 libro maestro único)"
+                    placeholder="Enlace del libro de tarifas en Drive (Google Sheet o Excel .xlsx)"
                     className="flex-1 rounded-xl border border-white/15 bg-[#070B10] px-3 py-2 text-xs text-white placeholder-[#64748B] focus:border-[#C6A15B] focus:outline-none"
                   />
                   <button
@@ -335,17 +346,21 @@ export function PdaSaveDriveModal({
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/10 text-[#2DD4BF] hover:bg-[#2DD4BF]/20 cursor-pointer whitespace-nowrap"
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-                    {loadingSheets ? 'Buscando...' : 'Elegir libro Sheet'}
+                    {loadingSheets ? 'Buscando...' : 'Elegir libro Drive'}
                   </button>
                 </div>
 
                 {parsedMasterSheetId ? (
                   <div className="flex items-center justify-between text-[11px] text-[#2DD4BF] bg-[#2DD4BF]/10 border border-[#2DD4BF]/25 rounded-lg px-3 py-1.5">
                     <span className="truncate">
-                      Libro maestro vinculado · Mismo archivo que el Tarifario
+                      Libro maestro vinculado · Mismo archivo que el Tarifario (actualización en tiempo real)
                     </span>
                     <a
-                      href={`https://docs.google.com/spreadsheets/d/${parsedMasterSheetId}/edit`}
+                      href={
+                        masterSheetUrl.trim().startsWith('http')
+                          ? masterSheetUrl.trim()
+                          : `https://drive.google.com/file/d/${parsedMasterSheetId}/view`
+                      }
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 underline shrink-0 ml-2"
@@ -355,7 +370,7 @@ export function PdaSaveDriveModal({
                   </div>
                 ) : (
                   <div className="text-[11px] text-[#E3C890] bg-[#C6A15B]/10 border border-[#C6A15B]/25 rounded-lg px-3 py-1.5">
-                    Sin libro vinculado aún: elija su Google Sheet de tarifas arriba o confirme para crear un único Libro Maestro (Tarifas + PDAs + Rates).
+                    Sin libro vinculado aún: elija su archivo de tarifas en Drive arriba o confirme para crear un único Libro Maestro (Tarifas + PDAs + Rates).
                   </div>
                 )}
 
@@ -364,34 +379,48 @@ export function PdaSaveDriveModal({
                     {loadingSheets ? (
                       <div className="py-3 text-center text-xs text-[#94A3B8] inline-flex items-center justify-center gap-2 w-full">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                        Cargando libros de Google Sheets...
+                        Cargando libros de Google Drive...
                       </div>
                     ) : sheetsList.length === 0 ? (
                       <div className="py-3 text-center text-xs text-[#64748B]">
-                        No se encontraron Google Sheets en su cuenta.
+                        No se encontraron libros Google Sheets o Excel (.xlsx) en su cuenta.
                       </div>
                     ) : (
-                      sheetsList.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => {
-                            setMasterSheetUrl(
-                              s.webViewLink || `https://docs.google.com/spreadsheets/d/${s.id}/edit`
-                            );
-                            setShowSheetBrowser(false);
-                          }}
-                          className="w-full text-left px-2.5 py-2 hover:bg-white/5 flex items-center justify-between gap-2 text-xs cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-2 text-white font-medium truncate">
-                            <FileSpreadsheet className="h-3.5 w-3.5 text-[#2DD4BF] shrink-0" aria-hidden="true" />
-                            <span className="truncate">{s.name}</span>
-                          </span>
-                          <span className="text-[10px] font-semibold text-[#C6A15B] shrink-0">
-                            Usar libro
-                          </span>
-                        </button>
-                      ))
+                      sheetsList.map((s) => {
+                        const isExcel = isDriveExcelMime(s.mimeType, s.name);
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => {
+                              setMasterSheetUrl(
+                                s.webViewLink ||
+                                  (isExcel
+                                    ? `https://drive.google.com/file/d/${s.id}/view`
+                                    : `https://docs.google.com/spreadsheets/d/${s.id}/edit`)
+                              );
+                              setShowSheetBrowser(false);
+                            }}
+                            className="w-full text-left px-2.5 py-2 hover:bg-white/5 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-2 text-white font-medium truncate">
+                              <FileSpreadsheet
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  isExcel ? 'text-[#C6A15B]' : 'text-[#2DD4BF]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{s.name}</span>
+                              <span className="text-[10px] font-mono text-[#64748B] shrink-0">
+                                {isExcel ? '.xlsx' : 'Sheet'}
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-semibold text-[#C6A15B] shrink-0">
+                              Usar libro
+                            </span>
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 )}

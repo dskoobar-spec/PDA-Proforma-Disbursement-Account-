@@ -328,6 +328,9 @@ export function GoogleSheetsConnectModal({
         replaceExisting,
         tabs: selectedTabs,
       });
+      if (res.settings) {
+        onMasterSheetUrlSaved?.(res.settings);
+      }
       const totalImported =
         res.counts.portTariffs +
         res.counts.agency +
@@ -361,7 +364,13 @@ export function GoogleSheetsConnectModal({
   );
 
   async function handleConfirmWriteToSheet() {
-    if (!accessToken || !workbook || workbook.sourceKind !== 'google_sheet') return;
+    if (
+      !accessToken ||
+      !workbook ||
+      (workbook.sourceKind !== 'google_sheet' && workbook.sourceKind !== 'drive_excel')
+    ) {
+      return;
+    }
     setConfirmWriteOpen(false);
     setBusyAction('write');
     setError(null);
@@ -386,12 +395,19 @@ export function GoogleSheetsConnectModal({
         }
       }
       setSuccessMsg(
-        `Libro maestro sincronizado ("${workbook.title}"): ${result.totalRows} filas escritas en ${result.tabsWritten.join(', ')}. Este libro queda vinculado también para Historial PDA y Rates por Producto/Puerto.`
+        `Libro maestro sincronizado ("${workbook.title}"): ${result.totalRows} filas escritas en ${result.tabsWritten.join(', ')}. Este libro queda vinculado en tiempo real para Tarifas, Historial PDA y Rates por Producto/Puerto.`
       );
-      const refreshed = await readFullGoogleWorkbook(accessToken, workbook.spreadsheetId);
+      const refreshed =
+        workbook.sourceKind === 'drive_excel'
+          ? await readDriveExcelOrCsvWorkbook(accessToken, {
+              id: workbook.spreadsheetId,
+              name: workbook.title,
+              webViewLink: workbook.spreadsheetUrl,
+            })
+          : await readFullGoogleWorkbook(accessToken, workbook.spreadsheetId);
       applyDiscoveredWorkbook(refreshed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al escribir en Google Sheets.');
+      setError(err instanceof Error ? err.message : 'Error al escribir en el libro de Google Drive.');
     } finally {
       setBusyAction(null);
     }
@@ -867,7 +883,8 @@ export function GoogleSheetsConnectModal({
                     Importar Hojas al Portal
                   </button>
 
-                  {workbook.sourceKind === 'google_sheet' && accessToken && (
+                  {(workbook.sourceKind === 'google_sheet' || workbook.sourceKind === 'drive_excel') &&
+                    accessToken && (
                     <button
                       type="button"
                       disabled={Boolean(busyAction)}
@@ -879,7 +896,9 @@ export function GoogleSheetsConnectModal({
                       ) : (
                         <ArrowUpFromLine className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                      Enviar Portal → Google Sheets
+                      {workbook.sourceKind === 'drive_excel'
+                        ? 'Enviar Portal → Excel Drive'
+                        : 'Enviar Portal → Google Sheets'}
                     </button>
                   )}
                 </div>

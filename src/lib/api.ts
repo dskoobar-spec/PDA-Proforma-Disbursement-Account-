@@ -810,15 +810,25 @@ export async function savePdaRecord(
   record: import('./pdaTypes').PdaSavedRecord;
   opsRate: import('./pdaTypes').PdaOpsRateRecord | null;
 }> {
-  return tryExpressRequest(
+  const result = await tryExpressRequest(
     () =>
       fetch('/api/pda/records', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-portal-role': role },
         body: JSON.stringify(payload),
       }),
-    () => staticStore.savePdaRecord(payload)
+    async () => {
+      const saved = staticStore.savePdaRecord(payload);
+      if (saved.opsRate) {
+        await syncSinglePdaOpsRateToCloud(saved.opsRate).catch(() => {});
+      }
+      return saved;
+    }
   );
+  if (backendMode === 'express' && result.opsRate) {
+    void syncSinglePdaOpsRateToCloud(result.opsRate).catch(() => {});
+  }
+  return result;
 }
 
 export async function savePdaDriveFolder(

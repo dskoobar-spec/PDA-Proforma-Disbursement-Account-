@@ -293,6 +293,7 @@ export function buildOfficialPdaViewModel(
   // Build dynamic charge tables (keep zero-amount Agency lines cleanly blank just like official PDF)
   const sections: OfficialPdaSection[] = [];
   for (const rubroBlock of calc.rubros) {
+    if (rubroBlock.enabled === false) continue;
     const activeItems = rubroBlock.concepts.filter((c) => {
       if (!c.concept.active) return false;
       const usd = safeNum(c.totalUsd);
@@ -1277,6 +1278,7 @@ export function downloadOfficialPdaExcel(params: OfficialPdaExportParams): void 
   ];
 
   for (const r of params.calc.rubros) {
+    if (r.enabled === false) continue;
     const active = r.concepts.filter(
       (c) => c.concept.active && (safeNum(c.totalUsd) > 0 || c.concept.rubroId === 'agency')
     );

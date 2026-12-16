@@ -125,6 +125,10 @@ export interface PdaFormData {
     eta: boolean;
   };
 
+  // Independent master toggles for the 4 main PDA sections (port, crew, husbandry, agency)
+  // Unchecking a section omits it from the PDA, totals, and PDF without losing inner concept selections.
+  enabledRubros?: Record<string, boolean>;
+
   customFields: PdaCustomField[];
 }
 
@@ -200,6 +204,7 @@ export interface PdaComputedConcept {
 
 export interface PdaComputedRubro {
   rubro: PdaRubroConfig;
+  enabled: boolean;
   concepts: PdaComputedConcept[];
   subtotalUsd: number;
   subtotalMxn: number;

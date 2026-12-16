@@ -2043,4 +2043,100 @@ test('Cloud catalog Firestore payload builders enforce blueprint maxLength, safe
   assert.equal(built.data.isPublic, false);
 });
 
+test('PDA independent rubro checkboxes exclude disabled sections from totals & PDF while preserving inner concept selections, and Drive Excel helpers parse file IDs & MIME types', async () => {
+  const {
+    calculatePda,
+    createDefaultPdaFormData,
+    createDefaultPdaWorkspaceConfig,
+  } = await import('./pdaEngine.ts');
+  const { buildOfficialPdaViewModel } = await import('./pdaPdfExporter.ts');
+  const { extractSpreadsheetId, isDriveExcelMime } = await import('./googleSheetsClient.ts');
+
+  const cfg = createDefaultPdaWorkspaceConfig();
+  const baseForm = createDefaultPdaFormData(19.5, 'coatzacoalcos');
+  const allEnabledForm = {
+    ...baseForm,
+    crewOn: 3,
+    crewOff: 2,
+    inspectors: 1,
+    enabledRubros: { port: true, crew: true, husbandry: true, agency: true },
+  };
+
+  const fullCalc = calculatePda(allEnabledForm, cfg.defaultConcepts, cfg.rubros);
+  const fullPort = fullCalc.rubros.find((r) => r.rubro.id === 'port')!;
+  const fullAgency = fullCalc.rubros.find((r) => r.rubro.id === 'agency')!;
+  assert.equal(fullPort.enabled, true);
+  assert.ok(fullPort.subtotalUsd > 0);
+  assert.ok(fullAgency.subtotalUsd > 0);
+
+  // Disable Port Charges & Husbandry independently — inner concept.active flags must remain untouched!
+  const portDisabledForm = {
+    ...allEnabledForm,
+    enabledRubros: { port: false, crew: true, husbandry: false, agency: true },
+  };
+  const partialCalc = calculatePda(portDisabledForm, cfg.defaultConcepts, cfg.rubros);
+  const disabledPort = partialCalc.rubros.find((r) => r.rubro.id === 'port')!;
+  const disabledHusb = partialCalc.rubros.find((r) => r.rubro.id === 'husbandry')!;
+  const keptAgency = partialCalc.rubros.find((r) => r.rubro.id === 'agency')!;
+
+  assert.equal(disabledPort.enabled, false);
+  assert.equal(disabledPort.subtotalUsd, 0);
+  assert.equal(disabledPort.subtotalMxn, 0);
+  assert.equal(disabledHusb.enabled, false);
+  assert.equal(disabledHusb.subtotalUsd, 0);
+  assert.equal(keptAgency.enabled, true);
+  assert.equal(keptAgency.subtotalUsd, fullAgency.subtotalUsd);
+  assert.ok(partialCalc.grandTotalUsd < fullCalc.grandTotalUsd);
+  // Inner concept checkboxes inside disabled Port Charges were NOT mutated
+  assert.ok(disabledPort.concepts.some((c) => c.concept.active));
+
+  // Official PDF ViewModel must completely omit disabled rubros
+  const vm = buildOfficialPdaViewModel({
+    filename: 'PDA-COA-TEST',
+    portName: 'Coatzacoalcos',
+    terminalName: '',
+    form: portDisabledForm,
+    calc: partialCalc,
+    pdfSettings: cfg.pdfSettings,
+  });
+  assert.equal(
+    vm.sections.some((s) => s.id === 'port' || s.id === 'husbandry'),
+    false
+  );
+  assert.equal(
+    vm.sections.some((s) => s.id === 'agency'),
+    true
+  );
+
+  // Re-enabling Port Charges restores its exact previous subtotal automatically
+  const reEnabledCalc = calculatePda(allEnabledForm, cfg.defaultConcepts, cfg.rubros);
+  assert.equal(
+    reEnabledCalc.rubros.find((r) => r.rubro.id === 'port')!.subtotalUsd,
+    fullPort.subtotalUsd
+  );
+
+  // Drive Excel & Google Sheets ID extraction + MIME detection
+  assert.equal(
+    extractSpreadsheetId('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing'),
+    '1AbCdEfGhIjKlMnOpQrStUvWxYz'
+  );
+  assert.equal(
+    extractSpreadsheetId('https://drive.google.com/open?id=1ZyXwVuTsRqPoNmLkJiHgFeDcBa'),
+    '1ZyXwVuTsRqPoNmLkJiHgFeDcBa'
+  );
+  assert.equal(
+    extractSpreadsheetId('https://docs.google.com/spreadsheets/d/1SheetIdExample123456789/edit#gid=0'),
+    '1SheetIdExample123456789'
+  );
+  assert.equal(
+    isDriveExcelMime(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Tarifario_ISS.xlsx'
+    ),
+    true
+  );
+  assert.equal(isDriveExcelMime('application/vnd.google-apps.spreadsheet', 'Tarifario'), false);
+});
+
+
 
